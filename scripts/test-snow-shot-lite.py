@@ -2,6 +2,7 @@
 import json
 from pathlib import Path
 import subprocess
+import tomllib
 import unittest
 
 
@@ -11,6 +12,8 @@ ROOT = Path(__file__).resolve().parents[1]
 class LiteBuild(unittest.TestCase):
     def test_native_dependencies(self):
         manifest = json.loads((ROOT / 'vcpkg.json').read_text(encoding='utf-8'))
+        self.assertEqual(set(manifest['features']), {'snow-shot-lite'})
+        self.assertEqual(manifest['dependencies'], [])
         ports = manifest['features']['snow-shot-lite']['dependencies']
         by_name = {p if isinstance(p, str) else p['name']: p for p in ports}
         self.assertEqual(set(by_name),
@@ -34,6 +37,10 @@ class LiteBuild(unittest.TestCase):
                 cache = {**config['cacheVariables'], **cache}
                 config = configs.get(config.get('inherits'))
             self.assertEqual(cache['VCPKG_MANIFEST_FEATURES'], 'snow-shot-lite')
+            overlays = cache['VCPKG_OVERLAY_PORTS'].replace('${sourceDir}', str(ROOT)).split(';')
+            self.assertEqual({Path(p).name for p in overlays}, {'minizip-ng', 'opencv4', 'zlib'})
+            for port in overlays:
+                self.assertTrue((Path(port) / 'portfile.cmake').is_file(), port)
             self.assertEqual(cache['SNOW_IMAGE_PROFILE'], 'lite')
             self.assertEqual(cache['SNOW_APPS_BUILD_SNOW_SHOT_LITE'], 'ON')
             self.assertEqual(cache['SNOW_SHOT_USE_PREBUILT_OCR_RUNTIME'], 'ON')
@@ -52,14 +59,34 @@ class LiteBuild(unittest.TestCase):
         self.assertEqual(Path(metadata['workspace_root']), ROOT / 'snow_rust_ffi')
         package, = metadata['packages']
         features = package['features']
-        defaults = {dep for key in features['default'] for dep in features[key]}
-        self.assertEqual(defaults, {'dep:snow-recording-c', 'dep:snow-recording-effects-c',
-                                    'dep:snow-webcam', 'dep:snow-diagnostics'})
+        self.assertEqual(features['default'], [])
+        self.assertEqual(set(features), {'default', 'perf-instrumentation',
+                                         'selected-text', 'language-detection'})
         self.assertEqual(features['selected-text'], ['dep:snow-selected-text-c'])
         self.assertEqual(features['language-detection'], ['dep:snow-language-detection-c'])
         for dep in package['dependencies']:
-            if 'dep:' + dep['name'] in defaults:
-                self.assertTrue(dep['optional'], dep['name'])
+            self.assertTrue((Path(dep['path']) / 'Cargo.toml').is_file(), dep['name'])
+        self.assertEqual({d['name'] for d in package['dependencies'] if d['optional']},
+                         {'snow-selected-text-c', 'snow-language-detection-c'})
+
+    def test_workspace(self):
+        metadata = json.loads(subprocess.check_output([
+            'cargo', 'metadata', '--manifest-path', 'snow-crates/Cargo.toml', '--offline',
+            '--locked', '--format-version', '1', '--no-deps'], cwd=ROOT))
+        workspace = {p['name'] for p in metadata['packages']}
+        for directory in ('snow-crates', 'snow_rust_ffi'):
+            with (ROOT / directory / 'Cargo.lock').open('rb') as lock:
+                packages = tomllib.load(lock)['package']
+            local = {p['name'] for p in packages if 'source' not in p}
+            if directory == 'snow-crates':
+                self.assertEqual(local, workspace)
+            else:
+                self.assertEqual({name for name in local if not name.startswith('snow-draw-engine')},
+                                 workspace | {'snow-shot-rust-ffi'})
+        for package in metadata['packages']:
+            for dep in package['dependencies']:
+                if 'path' in dep:
+                    self.assertTrue((Path(dep['path']) / 'Cargo.toml').is_file(), dep['name'])
 
     def test_transitive_links(self):
         fixture = ROOT / 'build/test-snow-shot-lite'
@@ -71,7 +98,6 @@ list(APPEND CMAKE_MODULE_PATH "${ROOT}/cmake")
 set(SNOW_APPS_BUILD_SNOW_SHOT_LITE ON)
 set(SNOW_SHOT_USE_PREBUILT_OCR_RUNTIME ON)
 set(SNOW_SHOT_OCR_ASSET_MANIFEST "${ROOT}/snow_shot/packaging/snow-shot-ocr-asset-manifest.json")
-include(SnowDiagnostics)
 include(SnowOcrToolchain)
 include(SnowShotLite)
 add_library(snow_shot_lite INTERFACE)

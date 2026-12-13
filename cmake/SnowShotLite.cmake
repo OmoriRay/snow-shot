@@ -1,7 +1,7 @@
 include(SnowShotLiteBuildContract)
 
 # The whole application subdirectory uses this edition, including shared storage
-# and translation sources. Full and Mini are built in other build trees.
+# and translation sources.
 add_library(snow_shot_edition_lite INTERFACE)
 target_compile_definitions(snow_shot_edition_lite INTERFACE
     SNOW_SHOT_EDITION_LITE=1
@@ -36,8 +36,6 @@ function(snow_shot_add_lite)
     target_link_libraries(snow_shot_print PRIVATE snow_shot_image_codec)
     target_compile_definitions(snow_shot_print PRIVATE "$<$<CONFIG:Release>:WINRT_NO_SOURCE_LOCATION>")
 
-    list(FILTER PROJECT_SOURCES EXCLUDE REGEX
-        "/(recording|mcp|globalcanvas|imageediting)/|/(historybatchexport|imageediting|screenrecording|imagecompressionwindow|globalcanvascontroller|screenshottable)[^/]*[.]")
     set(SNOW_SHOT_PRODUCT_NAME "Snow Shot Lite")
     set(SNOW_SHOT_EXECUTABLE_NAME snow_shot_lite)
     configure_file(resources/windows-app-resource.rc.in

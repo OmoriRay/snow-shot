@@ -1,20 +1,10 @@
 [CmdletBinding()]
 param(
     [ValidateSet(
-        "windows-msvc-debug",
         "snow-shot-lite-msvc-debug",
-        "snow-shot-lite-msvc-release",
-        "windows-msvc-performance",
-        "windows-clang-portability",
-        "snow-shot-msvc-release",
-        "snow-shot-msvc-fast",
-        "snow-shot-msvc-store-release",
-        "snow-shot-msvc-arm64-debug",
-        "snow-shot-msvc-arm64-performance",
-        "snow-shot-msvc-arm64-release",
-        "snow-shot-msvc-arm64-fast"
+        "snow-shot-lite-msvc-release"
     )]
-    [string]$Preset = "windows-msvc-debug",
+    [string]$Preset = "snow-shot-lite-msvc-debug",
     [string]$Target = "",
     [switch]$Clean,
     [switch]$Reconfigure,
@@ -77,11 +67,6 @@ try {
     $buildArguments = @("--build", "--preset", "build-$Preset", "--parallel")
     if (-not [string]::IsNullOrWhiteSpace($Target)) {
         $buildArguments += @("--target", $Target)
-    }
-    elseif ($windowsTarget.IsStatic -and
-        -not (Select-String -LiteralPath (Join-Path $buildDirectory 'CMakeCache.txt') `
-            -Pattern '^SNOW_APPS_BUILD_SNOW_SHOT_MINI:BOOL=(ON|TRUE|1)$' -Quiet)) {
-        $buildArguments += @('--target', 'snow_shot')
     }
     & cmake @buildArguments
     if ($LASTEXITCODE -ne 0) {

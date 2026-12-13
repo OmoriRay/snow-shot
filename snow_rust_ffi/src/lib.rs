@@ -1,15 +1,7 @@
 #![allow(clippy::missing_safety_doc)]
 
-#[cfg(feature = "diagnostics")]
-#[unsafe(no_mangle)]
-pub extern "C" fn snow_diagnostics_install_panic_hook(callback: snow_diagnostics::PanicCallback) {
-    snow_diagnostics::install_panic_hook(callback);
-}
-
 // Public module re-exports keep shared C-ABI entry points reachable while Cargo
-// packages the FFI crates and the Rust runtime into one static archive. Full
-// adds selected text and language detection to Mini's defaults. Lite uses
-// those two features without the default recording and diagnostics stack.
+// packages the FFI crates and the Rust runtime into one static archive.
 #[cfg(feature = "selected-text")]
 pub mod selected_text {
     pub use snow_selected_text_c::*;
@@ -37,23 +29,8 @@ pub mod ui_selector {
     pub use snow_ui_selector_c::*;
 }
 
-#[cfg(feature = "recording-effects")]
-pub mod recording_effects {
-    pub use snow_recording_effects_c::*;
-}
-
 pub mod visual_region_detector {
     pub use snow_visual_region_detector_c::*;
-}
-
-#[cfg(feature = "recording")]
-pub mod recording {
-    pub use snow_recording_c::*;
-}
-
-#[cfg(feature = "webcam")]
-pub mod webcam {
-    pub use snow_webcam::ffi::*;
 }
 
 // Launch-scoped policy shared by native Qt workers and Rust workers.

@@ -4,7 +4,6 @@ version = "0.1.0"
 edition = "2024"
 license = "GPL-3.0-or-later"
 
-# Resolve this archive independently of the nightly worker in snow-crates.
 [workspace]
 resolver = "3"
 
@@ -12,12 +11,8 @@ resolver = "3"
 crate-type = ["staticlib"]
 
 [dependencies]
-snow-webcam = { path = "../snow-crates/crates/snow-webcam", optional = true }
 snow-core = { path = "../snow-crates/crates/snow-core" }
 snow-visual-region-detector-c = { path = "../snow-crates/crates/snow-visual-region-detector-c" }
-snow-recording-effects-c = { path = "../snow-crates/crates/snow-recording-effects-c", optional = true }
-snow-diagnostics = { path = "../snow-crates/crates/snow-diagnostics", optional = true }
-snow-recording-c = { path = "../snow-crates/crates/snow-recording-c", default-features = false, optional = true }
 snow-capture-c = { path = "../snow-crates/crates/snow-capture-c" }
 snow-draw-engine-c = { path = "../snow_draw_engine_qt/crates/snow-draw-engine-c" }
 snow-stitch-images-c = { path = "../snow-crates/crates/snow-stitch-images-c", default-features = false }
@@ -27,15 +22,8 @@ snow-language-detection-c = { path = "../snow-crates/crates/snow-language-detect
 [target.'cfg(any(windows, target_os = "macos"))'.dependencies]
 snow-ui-selector-c = { path = "../snow-crates/crates/snow-ui-selector-c" }
 
-[target.'cfg(target_os = "macos")'.dependencies]
-snow-recording-c = { path = "../snow-crates/crates/snow-recording-c", default-features = false, features = ["hdr-encoding"], optional = true }
-
 [features]
-default = ["recording", "recording-effects", "webcam", "diagnostics"]
-recording = ["dep:snow-recording-c"]
-recording-effects = ["dep:snow-recording-effects-c"]
-webcam = ["dep:snow-webcam"]
-diagnostics = ["dep:snow-diagnostics"]
+default = []
 perf-instrumentation = ["snow-stitch-images-c/perf-instrumentation"]
 selected-text = ["dep:snow-selected-text-c"]
 language-detection = ["dep:snow-language-detection-c"]

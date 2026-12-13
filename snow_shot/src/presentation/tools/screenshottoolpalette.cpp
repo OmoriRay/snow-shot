@@ -17,7 +17,6 @@
 #include "snow_shot/app/editionfeatures.h"
 
 #include "screenshottoolbarperfinstrumentation.h"
-#include "../recording/screenrecordingperfinstrumentation.h"
 
 #include "snow_shot/presentation/screenshottoolbarmainpanel.h"
 #include "screenshottoolpalettebuttons.h"
@@ -1371,8 +1370,6 @@ ScreenshotToolbarPlacementSnapshot ScreenshotToolPalette::placementSnapshot() co
 }
 
 void ScreenshotToolPalette::prepareForDisplay() {
-    SNOW_SHOT_RECORDING_PERF_SCOPE("palette.prepare_for_display");
-    SNOW_SHOT_RECORDING_PERF_COUNTER("palette.prepare_for_display_calls", 1);
     ensureLayoutApplied();
 }
 
@@ -8289,9 +8286,6 @@ bool ScreenshotToolPalette::ensureRecordingEffectSettingsModal() {
     // no-op here because the dialog has not been opened yet.
     updateRecordingExportSettingsControls();
     SNOW_SHOT_TOOLBAR_PERF_COUNTER("hydrate.recording_effect_settings");
-    // Also visible to the recording startup benchmark, where this counter must
-    // stay absent: opening the recording windows must not build the dialog.
-    SNOW_SHOT_RECORDING_PERF_COUNTER("hydrate.recording_effect_settings", 1);
     return true;
 }
 

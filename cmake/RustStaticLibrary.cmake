@@ -165,16 +165,6 @@ function(snow_add_rust_static_libraries batch_name)
     if(NOT DEFINED SNOW_VCPKG_ROOT OR SNOW_VCPKG_ROOT STREQUAL "")
         set(SNOW_VCPKG_ROOT "$ENV{VCPKG_ROOT}")
     endif()
-    if(NOT SNOW_APPS_BUILD_SNOW_SHOT_LITE AND
-       (NOT DEFINED SNOW_FFMPEG_ROOT OR SNOW_FFMPEG_ROOT STREQUAL ""))
-        if(DEFINED ENV{FFMPEG_DIR} AND NOT "$ENV{FFMPEG_DIR}" STREQUAL "")
-            set(SNOW_FFMPEG_ROOT "$ENV{FFMPEG_DIR}")
-        elseif(DEFINED VCPKG_INSTALLED_DIR AND NOT VCPKG_INSTALLED_DIR STREQUAL "")
-            set(SNOW_FFMPEG_ROOT "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}")
-        else()
-            set(SNOW_FFMPEG_ROOT "${SNOW_VCPKG_ROOT}/installed/${VCPKG_TARGET_TRIPLET}")
-        endif()
-    endif()
     snow_detect_rust_target(SNOW_RUST_TARGET)
 
     execute_process(
@@ -255,13 +245,6 @@ function(snow_add_rust_static_libraries batch_name)
         list(APPEND _cargo_environment
             "MACOSX_DEPLOYMENT_TARGET=${_snow_rust_deployment_target}"
             "CARGO_PROFILE_RELEASE_DEBUG=2" "CARGO_PROFILE_RELEASE_FAST_DEBUG=2")
-    endif()
-    if(NOT SNOW_APPS_BUILD_SNOW_SHOT_LITE)
-        snow_resolve_rust_libclang_directory(_libclang_dir)
-        list(APPEND _cargo_environment "FFMPEG_DIR=${SNOW_FFMPEG_ROOT}")
-        if(_libclang_dir)
-            list(APPEND _cargo_environment "LIBCLANG_PATH=${_libclang_dir}")
-        endif()
     endif()
 
     if(MSVC AND (CMAKE_CONFIGURATION_TYPES OR CMAKE_BUILD_TYPE STREQUAL "Debug" OR
