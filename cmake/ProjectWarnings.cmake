@@ -32,6 +32,13 @@ function(snow_enable_unity_build target)
     if(NOT TARGET "${target}")
         message(FATAL_ERROR "snow_enable_unity_build target does not exist: ${target}")
     endif()
+    # Windows generators can emit local-code-page include paths in unity files
+    # that MSVC reads as UTF-8. Windows paths allow printable ASCII from space to ~.
+    if(CMAKE_HOST_WIN32 AND (CMAKE_SOURCE_DIR MATCHES "[^ -~]" OR
+                             CMAKE_BINARY_DIR MATCHES "[^ -~]"))
+        set_property(TARGET "${target}" PROPERTY UNITY_BUILD OFF)
+        return()
+    endif()
     set_target_properties("${target}" PROPERTIES
         UNITY_BUILD ON
         UNITY_BUILD_BATCH_SIZE 8

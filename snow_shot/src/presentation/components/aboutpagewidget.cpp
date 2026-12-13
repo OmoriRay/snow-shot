@@ -7,7 +7,9 @@
 #include "snow_shot/presentation/styles/mainwindowcomponenttoken.h"
 #include "snow_shot/presentation/styles/thememanager.h"
 #include "snow_shot/presentation/websiteurl.h"
+#if SNOW_SHOT_ENABLE_UPDATER
 #include "snow_shot/update/updateservice.h"
+#endif
 #include "snow_shot/app/distribution.h"
 
 #include "antd_icons.h"
@@ -513,6 +515,7 @@ AboutPageWidget::AboutPageWidget(QWidget* parent, UrlOpener urlOpener,
     m_ui->versionLayout->addLayout(m_ui->versionActions);
     m_ui->bodyLayout->addWidget(m_ui->versionPanel);
 
+#if SNOW_SHOT_ENABLE_UPDATER
     m_ui->updates =
         updates != nullptr ? updates : qApp->findChild<snow_shot::update::UpdateService*>();
     if (m_ui->updates != nullptr) {
@@ -596,6 +599,9 @@ AboutPageWidget::AboutPageWidget(QWidget* parent, UrlOpener urlOpener,
             }
         });
     }
+#else
+    Q_UNUSED(updates);
+#endif
 
     m_ui->resourceLayout = new QGridLayout;
     m_ui->resources = {
@@ -1037,6 +1043,7 @@ void AboutPageWidget::openProjectLink(const QUrl& url) {
 }
 
 void AboutPageWidget::refreshUpdateStatus() {
+#if SNOW_SHOT_ENABLE_UPDATER
     if (m_ui->updates == nullptr || m_ui->updateStatus == nullptr) {
         return;
     }
@@ -1173,6 +1180,7 @@ void AboutPageWidget::refreshUpdateStatus() {
                                        : 0);
     m_ui->updateProgress->setAccessibleName(tr("Update download progress"));
     updateLayout();
+#endif
 }
 
 void AboutPageWidget::changeEvent(QEvent* event) {

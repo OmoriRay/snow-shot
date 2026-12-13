@@ -65,6 +65,29 @@
         }
       ]
     },
+    "snow-shot-lite": {
+      "description": "Snow Shot Lite image codecs, QR recognition and ZIP support for configuration archives and OCR assets.",
+      "dependencies": [
+        { "name": "libpng", "features": ["apng"] },
+        "libjpeg-turbo",
+        {
+          "name": "libwebp",
+          "default-features": false,
+          "features": ["libwebpmux", "simd"]
+        },
+        "lcms",
+        {
+          "name": "opencv4",
+          "default-features": false,
+          "features": ["contrib", "dnn", "fs", "intrinsics"]
+        },
+        {
+          "name": "minizip-ng",
+          "default-features": false,
+          "features": ["zlib"]
+        }
+      ]
+    },
     "full-codecs": {
       "description": "Enable the complete Snow Image codec profile.",
       "dependencies": [

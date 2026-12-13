@@ -2,7 +2,9 @@
 
 #include "snow_draw_engine_qt/snow_canvas_image.h"
 
+#if !SNOW_SHOT_EDITION_LITE
 #include <opencv2/imgproc.hpp>
+#endif
 
 #include <algorithm>
 #include <cmath>
@@ -13,7 +15,9 @@ namespace snow_canvas_text_render {
 namespace {
 
 constexpr int kTile = 512;
+#if !SNOW_SHOT_EDITION_LITE
 constexpr int kMaxFieldPixels = 512 * 1024;
+#endif
 
 QTransform pixelGrid(const QTransform& device) {
     return {device.m11(),
@@ -61,6 +65,7 @@ void recordOutline(const LinePaint& line, LineResources& resources,
     ++stats.outlineBuilds;
 }
 
+#if !SNOW_SHOT_EDITION_LITE
 bool prepareDistance(const LinePaint& line, LineResources& resources, const QRectF& exposed,
                      qreal deviceScale, PaintStatistics& stats) {
     const qreal radius = line.strokeWidth / 2;
@@ -160,6 +165,7 @@ QImage previewCoverage(const LinePaint& line, LineResources& resources, const Li
     }
     return result;
 }
+#endif
 
 QImage tint(const QImage& coverage, QRgb rgb) {
     QImage image = snowCanvasAllocateImage(coverage.size(), QImage::Format_ARGB32_Premultiplied);
@@ -181,6 +187,7 @@ LineTile rasterize(const LinePaint& line, LineResources& resources, const LineLa
                    const QRect& rect, const std::function<QTextLine(const QColor&)>& nativeOutline,
                    PaintStatistics& stats) {
     LineTile tile;
+#if !SNOW_SHOT_EDITION_LITE
     if (layer.approximate) {
         try {
             tile.coverage = previewCoverage(line, resources, layer, rect, stats);
@@ -191,6 +198,7 @@ LineTile rasterize(const LinePaint& line, LineResources& resources, const LineLa
         if (!tile.coverage.isNull())
             ++stats.previewTiles;
     }
+#endif
     if (tile.coverage.isNull()) {
         tile.image =
             snowCanvasAllocateZeroedImage(rect.size(), QImage::Format_ARGB32_Premultiplied);
@@ -259,9 +267,11 @@ bool paintLine(QPainter& painter, const LinePaint& line, LineResources& resource
     const bool reuse = styleMatches && (exactGrid || transformPreview || reposition) &&
                        (!layer.approximate || line.quality != PaintQuality::Exact);
     auto startLayer = [&] {
+#if !SNOW_SHOT_EDITION_LITE
         // A color/opacity change can replay the recorded outline at its new alpha.
         const bool recolor = line.stroke && resources.recordedWidth == line.strokeWidth &&
                              resources.strokeShape.size() && exactGrid;
+#endif
         if (!line.stroke)
             ++stats.foregroundLines;
         layer = {};
@@ -272,7 +282,9 @@ bool paintLine(QPainter& painter, const LinePaint& line, LineResources& resource
         layer.strokeWidth = line.styleWidth;
         layer.color = line.color.rgba();
         layer.hints = painter.renderHints();
+#if !SNOW_SHOT_EDITION_LITE
         layer.approximate = line.stroke && line.quality != PaintQuality::Exact && !recolor;
+#endif
         const qreal radius = line.stroke ? line.strokeWidth / 2 : 0;
         layer.bounds = checkedRect(grid.mapRect(line.ink.adjusted(-radius, -radius, radius, radius))
                                        .adjusted(-2, -2, 2, 2));

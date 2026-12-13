@@ -6,6 +6,7 @@ param(
     [string]$HostQtPrefix = "",
     [ValidateSet("Dynamic", "Static")]
     [string[]]$VcpkgVariants = @("Dynamic", "Static"),
+    [switch]$Lite,
     [switch]$Reset,
     [switch]$SkipVcpkgInstall,
     [switch]$SkipDependencyInstall,
@@ -14,6 +15,7 @@ param(
 
 $ErrorActionPreference = "Stop"
 . (Join-Path $PSScriptRoot "snow-build-environment.ps1")
+if ($Lite -and -not $Preset) { $Preset = "snow-shot-lite-msvc-debug" }
 $targetArguments = @{ Architecture = $Architecture }
 if ($Preset) {
     $targetArguments.Preset = $Preset
@@ -21,6 +23,15 @@ if ($Preset) {
 }
 $windowsTarget = Get-SnowWindowsTarget @targetArguments
 $Architecture = $windowsTarget.Architecture
+if ($Lite -and -not $windowsTarget.IsLite) {
+    throw "-Lite requires a snow-shot-lite-msvc preset."
+}
+if ($windowsTarget.IsLite) {
+    if ($PSBoundParameters.ContainsKey('VcpkgVariants') -and 'Static' -in $VcpkgVariants) {
+        throw "Lite uses the dynamic Qt and vcpkg kits."
+    }
+    $VcpkgVariants = @("Dynamic")
+}
 
 function Invoke-Checked {
     param(
@@ -56,6 +67,9 @@ $vcpkgRoot = Join-Path $toolsRoot "vcpkg"
 Set-SnowVcpkgEnvironment
 $vcpkgExe = Join-Path $vcpkgRoot "vcpkg.exe"
 $vcpkgInstalledRoot = Join-Path $vcpkgRoot "installed"
+if ($windowsTarget.IsLite) {
+    $vcpkgInstalledRoot = Split-Path -Parent $windowsTarget.InstalledRoot
+}
 # Keep this paired with the available vcpkg tool release and CMake 4.2.3:
 # newer snapshots require an unsupported manifest-tool schema or bundled CMake 4.4+.
 $vcpkgBaseline = "4497409a47f19db373a410a0efb84eca4747adbf"
@@ -73,7 +87,25 @@ if (-not $SkipQtValidation) {
 $git = Require-Command "git"
 $cmake = Require-Command "cmake"
 $cargo = Require-Command "cargo"
-$rustup = Require-Command "rustup"
+if ($windowsTarget.IsLite) {
+    $rustToolchain = Get-SnowRustToolchainInfo
+    $cargoVersion = & $cargo.Source --version
+    if ($LASTEXITCODE -ne 0 -or $cargoVersion -notmatch '^cargo (\d+\.\d+\.\d+) ' -or
+        [version]$Matches[1] -lt $script:SnowRustMinimum) {
+        throw "Cargo $script:SnowRustMinimum or newer is required for Lite."
+    }
+    $rustLib = & rustc --print target-libdir --target $rustTarget
+    if ($LASTEXITCODE -ne 0 -or -not (Test-Path (Join-Path $rustLib 'libstd-*.rlib'))) {
+        throw "The Rust standard library for $rustTarget is required for Lite."
+    }
+    $null = Invoke-Checked -Command $cargo.Source -Arguments @(
+        "metadata", "--locked", "--format-version", "1", "--no-deps",
+        "--manifest-path", "snow_rust_ffi/Cargo.toml", "--no-default-features",
+        "--features", "selected-text,language-detection"
+    ) -WorkingDirectory $repoRoot
+} else {
+    $rustup = Require-Command "rustup"
+}
 
 # vcpkg's app-local packaging invokes dumpbin to discover DLL dependencies of
 # host tools. Without the MSVC bin directory, it can install unusable tools and
@@ -89,8 +121,19 @@ if ([int]$Matches[1] -lt 4 -or ([int]$Matches[1] -eq 4 -and [int]$Matches[2] -lt
     throw "CMake 4.2 or newer is required for the Visual Studio 2026 generator; found $cmakeVersionLine"
 }
 
+# A local Lite toolchain check must not clone or refresh vcpkg.
+if ($windowsTarget.IsLite -and $SkipVcpkgInstall -and $SkipDependencyInstall) {
+    Write-Host "Lite toolchain validated. $cmakeVersionLine, $cargoVersion, rustc $($rustToolchain.Version)"
+    return
+}
+
 if ($Reset) {
-    foreach ($path in @($vcpkgRoot, (Join-Path $repoRoot "build"))) {
+    $resetPaths = if ($windowsTarget.IsLite) {
+        @($windowsTarget.InstalledRoot, (Join-Path $repoRoot "build/$Preset"))
+    } else {
+        @($vcpkgRoot, (Join-Path $repoRoot "build"))
+    }
+    foreach ($path in $resetPaths) {
         if (Test-Path -LiteralPath $path) {
             $resolved = (Resolve-Path -LiteralPath $path).Path
             if (-not $resolved.StartsWith($repoRoot, [System.StringComparison]::OrdinalIgnoreCase)) {
@@ -201,50 +244,54 @@ if (-not $SkipDependencyInstall) {
         $tripletInstallRoot = if ($Architecture -eq "arm64") { Join-Path $vcpkgInstalledRoot "arm64/$installVariant" }
             else { Join-Path $vcpkgInstalledRoot $installVariant }
         $overlayPortArguments = @(Get-ChildItem -LiteralPath (Join-Path $repoRoot "cmake/vcpkg-overlay-ports") -Directory |
+            Where-Object { -not $windowsTarget.IsLite -or $_.Name -in @("minizip-ng", "opencv4", "zlib") } |
             Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName "portfile.cmake") -PathType Leaf } |
             Sort-Object Name |
             ForEach-Object { "--overlay-ports=$($_.FullName)" })
+        $feature = if ($windowsTarget.IsLite) { "--x-feature=snow-shot-lite" } else { "--x-feature=snow-shot" }
         $vcpkgArguments = @(
             "install",
             "--x-manifest-root=$repoRoot",
             "--x-install-root=$tripletInstallRoot",
             "--triplet=$triplet",
             "--host-triplet=$($windowsTarget.HostTriplet)",
-              "--x-feature=snow-shot"
-          ) + $overlayPortArguments + @(
-              "--overlay-triplets=$(Join-Path $repoRoot 'cmake/vcpkg-overlay-triplets')",
-              "--clean-after-build"
-          )
-        if ($variant -eq "Dynamic") {
+            $feature
+        ) + $overlayPortArguments + @(
+            "--overlay-triplets=$(Join-Path $repoRoot 'cmake/vcpkg-overlay-triplets')",
+            "--clean-after-build"
+        )
+        if (-not $windowsTarget.IsLite -and $variant -eq "Dynamic") {
             $vcpkgArguments += "--x-feature=full-codecs"
         }
         Invoke-Checked -Command $vcpkgExe -Arguments $vcpkgArguments -WorkingDirectory $repoRoot
     }
 }
 
-. (Join-Path $PSScriptRoot 'snow-ocr-toolchain.ps1')
-$ocrToolchain = Get-SnowOcrToolchain
-Invoke-Checked -Command $rustup.Source -Arguments @(
-    'toolchain', 'install', $ocrToolchain, '--profile', 'minimal', '--component', 'rustfmt,clippy', '--target', $rustTarget
-) -WorkingDirectory $repoRoot
-$rustToolchain = Get-SnowRustToolchainInfo
-Invoke-Checked -Command $rustup.Source -Arguments @(
-    "component", "add", "rustfmt", "clippy"
-) -WorkingDirectory $repoRoot
-Invoke-Checked -Command $rustup.Source -Arguments @(
-    "target", "add", $rustTarget
-) -WorkingDirectory $repoRoot
+if (-not $windowsTarget.IsLite) {
+    . (Join-Path $PSScriptRoot 'snow-ocr-toolchain.ps1')
+    $ocrToolchain = Get-SnowOcrToolchain
+    Invoke-Checked -Command $rustup.Source -Arguments @(
+        'toolchain', 'install', $ocrToolchain, '--profile', 'minimal', '--component', 'rustfmt,clippy', '--target', $rustTarget
+    ) -WorkingDirectory $repoRoot
+    $rustToolchain = Get-SnowRustToolchainInfo
+    Invoke-Checked -Command $rustup.Source -Arguments @(
+        "component", "add", "rustfmt", "clippy"
+    ) -WorkingDirectory $repoRoot
+    Invoke-Checked -Command $rustup.Source -Arguments @(
+        "target", "add", $rustTarget
+    ) -WorkingDirectory $repoRoot
 
-$null = Invoke-Checked -Command $cargo.Source -Arguments @(
-    "metadata", "--format-version", "1", "--no-deps"
-) -WorkingDirectory (Join-Path $repoRoot "snow-crates")
-$null = Invoke-Checked -Command $cargo.Source -Arguments @(
-    "metadata", "--format-version", "1", "--no-deps"
-) -WorkingDirectory (Join-Path $repoRoot "snow_draw_engine_qt")
+    $null = Invoke-Checked -Command $cargo.Source -Arguments @(
+        "metadata", "--format-version", "1", "--no-deps"
+    ) -WorkingDirectory (Join-Path $repoRoot "snow-crates")
+    $null = Invoke-Checked -Command $cargo.Source -Arguments @(
+        "metadata", "--format-version", "1", "--no-deps"
+    ) -WorkingDirectory (Join-Path $repoRoot "snow_draw_engine_qt")
 
-$libclangDirectory = Join-Path $toolsRoot "llvm\bin"
-if (-not (Test-Path -LiteralPath (Join-Path $libclangDirectory "libclang.dll"))) {
-    Write-Warning "libclang.dll was not found under $libclangDirectory; Rust bindgen builds may fail."
+    $libclangDirectory = Join-Path $toolsRoot "llvm\bin"
+    if (-not (Test-Path -LiteralPath (Join-Path $libclangDirectory "libclang.dll"))) {
+        Write-Warning "libclang.dll was not found under $libclangDirectory; Rust bindgen builds may fail."
+    }
 }
 
 Write-Host "Snow Apps build environment is ready."

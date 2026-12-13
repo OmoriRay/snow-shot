@@ -1,3 +1,4 @@
+#include "snow_shot/app/edition.h"
 #include "snow_shot/presentation/screenshotcanvastools.h"
 #include "snow_shot/presentation/screenshottoolbarwindow.h"
 
@@ -29,20 +30,20 @@ ScreenshotToolPalette::Options screenshotToolbarOptions() {
     options.hostSelectsTool = true;
     options.showMoveTool = true;
     options.enableMoveOptionsToolbar = true;
-    options.showSelectTool = true;
+    options.showSelectTool = !snow_shot::app::edition::isLite;
     options.showShapeTool = true;
-    options.showSpeechBubbleTool = true;
+    options.showSpeechBubbleTool = !snow_shot::app::edition::isLite;
     options.showArrowTool = true;
-    options.showLineTool = true;
-    options.showDistanceTool = true;
-    options.showAngleTool = true;
+    options.showLineTool = !snow_shot::app::edition::isLite;
+    options.showDistanceTool = !snow_shot::app::edition::isLite;
+    options.showAngleTool = !snow_shot::app::edition::isLite;
     options.showBrushTool = true;
     options.showHighlightTool = true;
-    options.showSpotlightTool = true;
-    options.showMagnifierTool = true;
-    options.showEraserTool = true;
+    options.showSpotlightTool = !snow_shot::app::edition::isLite;
+    options.showMagnifierTool = !snow_shot::app::edition::isLite;
+    options.showEraserTool = !snow_shot::app::edition::isLite;
     options.showFilterTool = true;
-    options.showWatermarkTool = true;
+    options.showWatermarkTool = !snow_shot::app::edition::isLite;
     options.showTextTool = true;
     options.showSequenceNumberTool = true;
     options.showOcrTool = true;
@@ -50,11 +51,11 @@ ScreenshotToolPalette::Options screenshotToolbarOptions() {
     options.showTableTool = true;
     options.showQrTool = true;
     options.showImageConversionTools = true;
-    options.showScreenRecordButton = true;
+    options.showScreenRecordButton = snow_shot::app::edition::recording;
     options.showScrollingScreenshotTool = true;
     options.showSaveButton = true;
-    options.showImageEditingAction = true;
-    options.showAirDropButton = true;
+    options.showImageEditingAction = !snow_shot::app::edition::isLite;
+    options.showAirDropButton = !snow_shot::app::edition::isLite;
     options.separatorBeforeShape = true;
     options.actions = ScreenshotToolPalette::PinAction | ScreenshotToolPalette::CancelAction |
                       ScreenshotToolPalette::CopyAction;
@@ -311,8 +312,10 @@ void ScreenshotToolbarWindow::synchronizeJumpToTranslationPageSetting() {
 }
 
 void ScreenshotToolbarWindow::connectActionCommands(ScreenshotToolPalette& toolPalette) {
+#if SNOW_SHOT_ENABLE_RECORDING
     connect(&toolPalette, &ScreenshotToolPalette::screenRecordRequested, this,
             [this]() { m_commands.invoke(&ScreenshotToolbarCommandSink::startScreenRecording); });
+#endif
     connect(&toolPalette, &ScreenshotToolPalette::pinRequested, this,
             [this]() { m_commands.invoke(&ScreenshotToolbarCommandSink::pinSelectionToScreen); });
     connect(&toolPalette, &ScreenshotToolPalette::pinWindowRequested, this, [this]() {

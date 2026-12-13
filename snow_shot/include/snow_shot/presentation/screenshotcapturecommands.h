@@ -1,3 +1,4 @@
+#include "snow_shot/app/edition.h"
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
@@ -77,11 +78,13 @@ inline constexpr ScreenshotCaptureCommand screenshotCaptureCommands[] = {
      QLatin1StringView("convert-to-html"),
      &ScreenshotToolbarCommandSink::setHtmlTool,
      ScreenshotActiveTool::Html},
+#if SNOW_SHOT_ENABLE_RECORDING
     {ScreenshotController::CaptureAction::StartVideo,
      QLatin1StringView("video_recording"),
      QLatin1StringView("record-screen"),
      &ScreenshotToolbarCommandSink::startScreenRecording,
      {}},
+#endif
     {ScreenshotController::CaptureAction::StartScrolling,
      QLatin1StringView("scrolling_screenshot"),
      QLatin1StringView("scrolling-screenshot"),

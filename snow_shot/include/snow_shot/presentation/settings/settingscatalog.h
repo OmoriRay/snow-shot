@@ -2,6 +2,7 @@
 #define SNOW_SHOT_PRESENTATION_SETTINGS_SETTINGSCATALOG_H
 
 #include "icon_core.h"
+#include "snow_shot/app/edition.h"
 #include "snow_shot/mouseoperations.h"
 #include "snow_shot/presentation/globalshortcuttypes.h"
 #include "snow_shot/presentation/globalmousetypes.h"
@@ -156,6 +157,9 @@ enum class SettingsSwitchBinding {
     ScreenshotPlayShutterSoundOnExport,
     SilentExecutionMinimalMode,
     ScreenshotConfirmBeforeExitingViaShortcut,
+#if SNOW_SHOT_EDITION_LITE
+    ScreenshotAutoRecognizeText,
+#endif
     ScreenshotAutoRecognizeQrCode,
     ScreenshotRestoreOriginalScreenColors,
     ScreenshotCopyImageFileToClipboard,

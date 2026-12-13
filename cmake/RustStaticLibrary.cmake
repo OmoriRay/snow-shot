@@ -165,7 +165,8 @@ function(snow_add_rust_static_libraries batch_name)
     if(NOT DEFINED SNOW_VCPKG_ROOT OR SNOW_VCPKG_ROOT STREQUAL "")
         set(SNOW_VCPKG_ROOT "$ENV{VCPKG_ROOT}")
     endif()
-    if(NOT DEFINED SNOW_FFMPEG_ROOT OR SNOW_FFMPEG_ROOT STREQUAL "")
+    if(NOT SNOW_APPS_BUILD_SNOW_SHOT_LITE AND
+       (NOT DEFINED SNOW_FFMPEG_ROOT OR SNOW_FFMPEG_ROOT STREQUAL ""))
         if(DEFINED ENV{FFMPEG_DIR} AND NOT "$ENV{FFMPEG_DIR}" STREQUAL "")
             set(SNOW_FFMPEG_ROOT "$ENV{FFMPEG_DIR}")
         elseif(DEFINED VCPKG_INSTALLED_DIR AND NOT VCPKG_INSTALLED_DIR STREQUAL "")
@@ -227,8 +228,6 @@ function(snow_add_rust_static_libraries batch_name)
             "${SNOW_RUST_CARGO_TARGET_DIR}/${SNOW_RUST_TARGET}/${SNOW_RUST_RELEASE_PROFILE}/${_lib_prefix}${_output_stem}${_lib_suffix}")
     endforeach()
 
-    snow_resolve_rust_libclang_directory(_libclang_dir)
-
     set(_snow_rust_static_crt FALSE)
     if(SNOW_APPS_RELEASE_STATIC OR SNOW_SHOT_RELEASE_STATIC OR
        (MSVC AND CMAKE_MSVC_RUNTIME_LIBRARY MATCHES "^MultiThreaded" AND
@@ -244,7 +243,6 @@ function(snow_add_rust_static_libraries batch_name)
         "VCPKG_ROOT=${SNOW_VCPKG_ROOT}"
         "VCPKGRS_TRIPLET=${VCPKG_TARGET_TRIPLET}"
         "VCPKGRS_DYNAMIC=${_vcpkg_dynamic}"
-        "FFMPEG_DIR=${SNOW_FFMPEG_ROOT}"
         "CARGO_TARGET_DIR=${SNOW_RUST_CARGO_TARGET_DIR}"
     )
     snow_windows_rust_environment(_windows_cargo_environment "${SNOW_RUST_TARGET}")
@@ -258,8 +256,12 @@ function(snow_add_rust_static_libraries batch_name)
             "MACOSX_DEPLOYMENT_TARGET=${_snow_rust_deployment_target}"
             "CARGO_PROFILE_RELEASE_DEBUG=2" "CARGO_PROFILE_RELEASE_FAST_DEBUG=2")
     endif()
-    if(_libclang_dir)
-        list(APPEND _cargo_environment "LIBCLANG_PATH=${_libclang_dir}")
+    if(NOT SNOW_APPS_BUILD_SNOW_SHOT_LITE)
+        snow_resolve_rust_libclang_directory(_libclang_dir)
+        list(APPEND _cargo_environment "FFMPEG_DIR=${SNOW_FFMPEG_ROOT}")
+        if(_libclang_dir)
+            list(APPEND _cargo_environment "LIBCLANG_PATH=${_libclang_dir}")
+        endif()
     endif()
 
     if(MSVC AND (CMAKE_CONFIGURATION_TYPES OR CMAKE_BUILD_TYPE STREQUAL "Debug" OR
@@ -301,10 +303,18 @@ function(snow_add_rust_static_libraries batch_name)
         list(JOIN SNOW_RUST_FEATURES "," _cargo_features)
         list(APPEND _cargo_feature_args --features "${_cargo_features}")
     endif()
+    # Rust panic locations in the Lite executable must not expose the checkout path.
+    set(_cargo_path_args)
+    if(SNOW_APPS_BUILD_SNOW_SHOT_LITE)
+        list(APPEND _cargo_path_args
+            "$<$<CONFIG:Release>:--config>"
+            "$<$<CONFIG:Release>:build.rustflags=['--remap-path-prefix=${CMAKE_SOURCE_DIR}=.']>")
+    endif()
     set(_cargo_commands
         COMMAND "${CMAKE_COMMAND}" -E env
             ${_cargo_environment}
             "${CARGO_EXECUTABLE}" build --locked
+            ${_cargo_path_args}
             ${_cargo_package_args}
             ${_cargo_feature_args}
             --target "${SNOW_RUST_TARGET}"

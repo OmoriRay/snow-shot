@@ -437,6 +437,10 @@ so every moment on screen can be expressed clearly and shared easily</translatio
             <translation>Snow Shot</translation>
         </message>
         <message>
+            <source>Snow Shot Lite</source>
+            <translation>Snow Shot Lite</translation>
+        </message>
+        <message>
             <source>Snow Shot Mini</source>
             <translation>Snow Shot Mini</translation>
         </message>

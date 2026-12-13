@@ -3,7 +3,7 @@
 #include "snow_shot/app/editionfeatures.h"
 
 #include "snow_shot/presentation/components/aboutpagewidget.h"
-#if !SNOW_SHOT_EDITION_MINI
+#if SNOW_SHOT_ENABLE_ACCOUNT && !SNOW_SHOT_EDITION_MINI
 #include "snow_shot/presentation/components/accountpagewidget.h"
 #include "snow_shot/app/accountsessionservice.h"
 #endif
@@ -233,7 +233,7 @@ QWidget* ContentCardWidget::createPage(
 #endif
 
     } else if (definition.kind == snow_shot::presentation::settings::SettingsPageKind::Account) {
-#if !SNOW_SHOT_EDITION_MINI
+#if SNOW_SHOT_ENABLE_ACCOUNT && !SNOW_SHOT_EDITION_MINI
         page = new AccountPageWidget(
             snow_shot::app::AccountSessionService::forClient(m_translationClient), m_stack);
 #endif

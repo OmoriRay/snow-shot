@@ -147,6 +147,26 @@ static_assert([] {
     if (action == Action::ScreenshotPinWindowToScreen)
         return false;
 #endif
+    if constexpr (app::edition::isLite) {
+        switch (action) {
+        case Action::Screenshot:
+        case Action::ScreenshotDelay:
+        case Action::ScreenshotPinToScreen:
+        case Action::ScreenshotOcr:
+        case Action::ScreenshotOcrCopy:
+        case Action::ScreenshotTranslation:
+        case Action::ScreenshotScrolling:
+        case Action::ScreenshotCopy:
+        case Action::ScreenshotSave:
+        case Action::ScreenshotQuickSave:
+        case Action::ScreenshotFullScreen:
+        case Action::ScreenshotFocusedWindow:
+        case Action::OpenSettings:
+            return true;
+        default:
+            return false;
+        }
+    }
     if (action == Action::ScreenshotTranslation)
         return app::edition::textTranslation;
     if (action == Action::TranslateSelectedText)

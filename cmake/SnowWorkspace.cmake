@@ -17,9 +17,11 @@ function(snow_workspace_configure_paths)
         "Snow Draw Engine Qt source directory.")
     set(SNOW_CAPTURE_CRATES_DIR "${CMAKE_CURRENT_SOURCE_DIR}/snow-crates" CACHE PATH
         "Snow crates workspace directory.")
-    snow_default_rust_libclang_directory(_snow_libclang_default)
-    set(SNOW_LIBCLANG_BIN_DIR "${_snow_libclang_default}" CACHE PATH
-        "Directory containing libclang.dll for the host Rust bindgen process.")
+    if(NOT SNOW_APPS_BUILD_SNOW_SHOT_LITE)
+        snow_default_rust_libclang_directory(_snow_libclang_default)
+        set(SNOW_LIBCLANG_BIN_DIR "${_snow_libclang_default}" CACHE PATH
+            "Directory containing libclang.dll for the host Rust bindgen process.")
+    endif()
 
     if(NOT DEFINED VCPKG_TARGET_TRIPLET OR VCPKG_TARGET_TRIPLET STREQUAL "")
         if(APPLE)
@@ -45,8 +47,10 @@ function(snow_workspace_configure_paths)
     endif()
     set(SNOW_VCPKG_INSTALLED_DIR "${_vcpkg_installed_default}" CACHE PATH
         "vcpkg installed tree used by the active build preset.")
-    set(SNOW_FFMPEG_ROOT "${SNOW_VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}" CACHE PATH
-        "vcpkg installation prefix containing FFmpeg.")
+    if(NOT SNOW_APPS_BUILD_SNOW_SHOT_LITE)
+        set(SNOW_FFMPEG_ROOT "${SNOW_VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}" CACHE PATH
+            "vcpkg installation prefix containing FFmpeg.")
+    endif()
 
     foreach(_required_dir IN ITEMS
         SNOW_ANT_DESIGN_SOURCE_DIR

@@ -4,7 +4,10 @@
 #include "snow_shot/presentation/crosshaircursor.h"
 #include "snow_shot/presentation/canvastexteditingpreferences.h"
 #include "snow_shot/presentation/canvasdrawingpreferences.h"
+#include "snow_shot/app/edition.h"
+#if !SNOW_SHOT_EDITION_LITE
 #include "snow_shot/presentation/collagedocument.h"
+#endif
 #include "snow_shot/presentation/screenshotmessageservice.h"
 #include "snow_shot/presentation/components/windowconfirmation.h"
 #include "snow_draw_engine_qt/snow_canvas_image.h"
@@ -7257,16 +7260,18 @@ ScreenshotPinnedImageSnapshot ScreenshotPinnedWindow::renderedImageSnapshot(View
                 const QRectF rect = background.crop.value_or(backgroundRect);
                 const QSize size(std::max(1, qRound(rect.width() * surfaceScale)),
                                  std::max(1, qRound(rect.height() * surfaceScale)));
+                const auto capture = [&] {
+                    return m_recognitionContent->printViewportSnapshot(
+                        background.image, backgroundRect, m_screenshotRenderer->ocrFilteredImage(),
+                        m_screenshotRenderer->ocrFilteredCanvasRect(), 1.0, size,
+                        request.textAnnotations);
+                };
+#if SNOW_SHOT_EDITION_LITE
+                QImage image = capture();
+#else
                 QImage image = snow_shot::presentation::captureImageStitchingImage(
-                    size,
-                    [&] {
-                        return m_recognitionContent->printViewportSnapshot(
-                            background.image, backgroundRect,
-                            m_screenshotRenderer->ocrFilteredImage(),
-                            m_screenshotRenderer->ocrFilteredCanvasRect(), 1.0, size,
-                            request.textAnnotations);
-                    },
-                    &snapshot.error);
+                    size, capture, &snapshot.error);
+#endif
                 if (!lifetime || m_closing || m_presentationGeneration != generation ||
                     m_contentReplacementGeneration != replacement)
                     return fail();

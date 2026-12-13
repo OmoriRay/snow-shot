@@ -14,10 +14,11 @@ namespace {
 QString cameraShutterAudioPath() {
     const QString installedPath = QDir(QCoreApplication::applicationDirPath())
                                       .filePath(QStringLiteral("audios/camera_shutter.mp3"));
-    if (QFileInfo(installedPath).isFile()) {
-        return installedPath;
-    }
-    return QStringLiteral(SNOW_SHOT_CAMERA_SHUTTER_AUDIO_SOURCE);
+#ifdef SNOW_SHOT_CAMERA_SHUTTER_AUDIO_SOURCE
+    if (!QFileInfo(installedPath).isFile())
+        return QStringLiteral(SNOW_SHOT_CAMERA_SHUTTER_AUDIO_SOURCE);
+#endif
+    return installedPath;
 }
 
 QString mediaControlError(MCIERROR error) {

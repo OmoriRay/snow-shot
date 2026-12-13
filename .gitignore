@@ -4,6 +4,7 @@
 /scripts/publish-snow-shot-release.local.ps1
 .zcode
 output
+/dist/
 
 # Rust build output
 **/target/

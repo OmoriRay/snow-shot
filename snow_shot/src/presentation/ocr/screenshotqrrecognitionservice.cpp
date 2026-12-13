@@ -3,9 +3,7 @@
 #include "snow_shot/runtime/runtimeactivitytracker.h"
 #include "snow_shot/presentation/screenshotqrrecognitionservice.h"
 
-#include <opencv2/core.hpp>
-#include <opencv2/objdetect.hpp>
-#include <opencv2/wechat_qrcode.hpp>
+#include "qrdecoder.h"
 
 #include <QCoreApplication>
 #include <QDebug>
@@ -27,6 +25,7 @@
 #include <cmath>
 #include <deque>
 #include <exception>
+#include <memory>
 #include <optional>
 #include <string>
 #include <utility>
@@ -61,11 +60,8 @@ QSize boundedDetectorSize(const QSize& sourceSize) {
                  std::max(1, static_cast<int>(std::floor(height * scale))));
 }
 
-struct BarcodeDecoders {
-    cv::Ptr<cv::wechat_qrcode::WeChatQRCode> qr;
-    cv::Ptr<cv::barcode::BarcodeDetector> barcode;
-    QString loadError;
-};
+namespace qr = snow_shot::qr;
+using BarcodeDecoders = std::unique_ptr<qr::Decoder, decltype(&qr::destroy)>;
 
 // QFile resolves through Unicode-capable platform APIs, so model files can be
 // read from install directories that OpenCV's narrow-char path handling cannot
@@ -86,8 +82,6 @@ bool readModelFile(const QDir& modelsDirectory, const QString& name, std::vector
 }
 
 BarcodeDecoders loadDecoders(const QString& modelsDirectoryPath) {
-    BarcodeDecoders created;
-    created.barcode = cv::makePtr<cv::barcode::BarcodeDetector>();
     const QDir modelsDirectory(
         modelsDirectoryPath.isEmpty()
             ? QDir(QCoreApplication::applicationDirPath()).filePath(QStringLiteral("assets/qrcode"))
@@ -101,24 +95,19 @@ BarcodeDecoders loadDecoders(const QString& modelsDirectoryPath) {
         readModelFile(modelsDirectory, QStringLiteral("detect.caffemodel"), detectorCaffeModel) &&
         readModelFile(modelsDirectory, QStringLiteral("sr.prototxt"), superResolutionPrototxt) &&
         readModelFile(modelsDirectory, QStringLiteral("sr.caffemodel"), superResolutionCaffeModel);
-    if (modelsReadable) {
-        try {
-            created.qr = cv::makePtr<cv::wechat_qrcode::WeChatQRCode>(
-                std::move(detectorPrototxt), std::move(detectorCaffeModel),
-                std::move(superResolutionPrototxt), std::move(superResolutionCaffeModel));
-        } catch (const std::exception& exception) {
-            qWarning() << "Failed to load the WeChat QR models:" << exception.what();
-            created.loadError = recognitionModelsMissingMessage();
-        }
-    } else {
-        created.loadError = recognitionModelsMissingMessage();
-    }
-    return created;
+    if (!modelsReadable)
+        return {nullptr, qr::destroy};
+    return {qr::create(detectorPrototxt, detectorCaffeModel, superResolutionPrototxt,
+                       superResolutionCaffeModel,
+                       [](const char* error) {
+                           qWarning() << "Failed to load the WeChat QR models:" << error;
+                       }),
+            qr::destroy};
 }
 
 ScreenshotQrRecognitionResult recognizeImage(QImage source, const std::atomic_bool& cancellation,
                                              const QString& modelsDirectoryPath,
-                                             std::optional<BarcodeDecoders>& cachedDecoders,
+                                             BarcodeDecoders& cachedDecoders,
                                              ScreenshotQrRecognitionMode mode) {
     try {
         const QSize originalSize = source.size();
@@ -142,7 +131,7 @@ ScreenshotQrRecognitionResult recognizeImage(QImage source, const std::atomic_bo
 
         // Cache only successful initialization, so restoring damaged/missing model files can
         // recover immediately. Every service owns its decoder cache on its serialized worker.
-        if (!cachedDecoders.has_value() || cachedDecoders->qr.empty()) {
+        if (!cachedDecoders) {
             auto loaded = loadDecoders(modelsDirectoryPath);
             // Loading cannot be interrupted inside OpenCV. Drop a retired job's fresh
             // models here and avoid running inference on a screenshot that has closed.
@@ -150,71 +139,46 @@ ScreenshotQrRecognitionResult recognizeImage(QImage source, const std::atomic_bo
                 return {};
             cachedDecoders = std::move(loaded);
         }
-        const BarcodeDecoders& decoders = *cachedDecoders;
-        if (decoders.qr.empty()) {
-            return {{}, decoders.loadError, {}};
-        }
-
-        const cv::Mat view(source.height(), source.width(), CV_8UC1,
-                           const_cast<uchar*>(source.constBits()),
-                           static_cast<std::size_t>(source.bytesPerLine()));
-
-        // Screenshots are usually upright: the DNN-based WeChat detector
-        // handles QR codes first, and the traditional barcode detector only
-        // runs when no QR code was found (EAN/UPC and other 1D symbologies).
-        std::vector<cv::Mat> qrPoints;
-        if (cancellation.load(std::memory_order_acquire))
-            return {};
-        const std::vector<std::string> qrTexts = decoders.qr->detectAndDecode(view, qrPoints);
+        if (!cachedDecoders)
+            return {{}, recognitionModelsMissingMessage(), {}};
 
         ScreenshotQrRecognitionResult result;
-        for (std::size_t index = 0; index < qrTexts.size(); ++index) {
-            const auto& value = qrTexts[index];
-            if (value.empty())
-                continue;
+        auto append = [&](std::string_view value, const float* points) {
             const QString text =
                 QString::fromUtf8(value.data(), static_cast<qsizetype>(value.size()));
             result.contents.push_back(text);
-            if (index >= qrPoints.size() || qrPoints[index].total() != 8 ||
-                qrPoints[index].type() != CV_32FC1)
-                continue;
-            const cv::Mat points = qrPoints[index].reshape(1, 4);
+            if (!points)
+                return;
             QPolygonF corners;
-            bool valid = true;
             for (int corner = 0; corner < 4; ++corner) {
-                const double x = double(points.at<float>(corner, 0)) * originalSize.width() /
-                                 detectorSize.width();
-                const double y = double(points.at<float>(corner, 1)) * originalSize.height() /
-                                 detectorSize.height();
-                valid = valid && std::isfinite(x) && std::isfinite(y) && x >= 0 && y >= 0 &&
-                        x <= originalSize.width() && y <= originalSize.height();
+                const double x =
+                    double(points[2 * corner]) * originalSize.width() / detectorSize.width();
+                const double y =
+                    double(points[2 * corner + 1]) * originalSize.height() / detectorSize.height();
+                if (!std::isfinite(x) || !std::isfinite(y) || x < 0 || y < 0 ||
+                    x > originalSize.width() || y > originalSize.height())
+                    return;
                 corners.append(QPointF(x, y));
             }
-            if (valid && !corners.boundingRect().isEmpty())
+            if (!corners.boundingRect().isEmpty())
                 result.detections.append({text, std::move(corners)});
-        }
-        if (mode == ScreenshotQrRecognitionMode::QrOnly || !result.contents.isEmpty() ||
-            cancellation.load(std::memory_order_relaxed)) {
-            return result;
-        }
-
-        // The barcode detector's region search misses perfectly synthetic or
-        // edge-to-edge renderings, but the EAN/UPC decoder is reliable on its
-        // own. Selections are already tight around the code, so decode the
-        // whole image as one candidate region.
-        const cv::Point2f bottomLeft(0.0F, static_cast<float>(view.rows));
-        const cv::Point2f topRight(static_cast<float>(view.cols), 0.0F);
-        const std::vector<cv::Point2f> wholeImage = {
-            bottomLeft, {0.0F, 0.0F}, topRight, {topRight.x, bottomLeft.y}};
-        std::vector<std::string> barcodeTexts;
-        std::vector<std::string> barcodeTypes;
-        decoders.barcode->decodeWithType(view, wholeImage, barcodeTexts, barcodeTypes);
-        for (const std::string& value : barcodeTexts) {
-            if (!value.empty()) {
-                result.contents.push_back(
-                    QString::fromUtf8(value.data(), static_cast<qsizetype>(value.size())));
-            }
-        }
+        };
+        const auto decode = [&](bool barcode) {
+            return qr::decode(
+                cachedDecoders.get(), source.constBits(), source.width(), source.height(),
+                static_cast<std::size_t>(source.bytesPerLine()), barcode, &append,
+                [](void* context, std::string_view value, const float* points) {
+                    (*static_cast<decltype(append)*>(context))(value, points);
+                },
+                [](const char* error) { qWarning() << "Barcode recognition failed:" << error; });
+        };
+        if (cancellation.load(std::memory_order_acquire))
+            return {};
+        if (!decode(false))
+            return {{}, recognitionFailedMessage(), {}};
+        if (mode != ScreenshotQrRecognitionMode::QrOnly && result.contents.isEmpty() &&
+            !cancellation.load(std::memory_order_relaxed) && !decode(true))
+            return {{}, recognitionFailedMessage(), {}};
         return result;
     } catch (const std::exception& exception) {
         qWarning() << "Barcode recognition failed:" << exception.what();
@@ -271,7 +235,7 @@ class QrWorker final : public QObject {
 #if defined(Q_OS_WIN) && defined(_MSC_VER)
     std::optional<QrTaskScheduler> m_scheduler;
 #endif
-    std::optional<BarcodeDecoders> m_decoders;
+    BarcodeDecoders m_decoders{nullptr, qr::destroy};
 };
 } // namespace
 

@@ -77,6 +77,16 @@ try {
     ) -join "`n"
     [IO.File]::WriteAllText($cachePath, $cacheText)
     Require (Test-SnowCacheAlignment $cachePath windows-msvc-debug) 'Matching cache state must be reusable.'
+    foreach ($configuration in @('Debug', 'Release')) {
+        $preset = "snow-shot-lite-msvc-$($configuration.ToLowerInvariant())"
+        $lite = Get-SnowWindowsTarget -Preset $preset
+        Require ($lite.IsLite -and -not $lite.IsStatic -and $lite.Configuration -ceq $configuration) `
+            'Both Lite configurations must use the shared Qt kit.'
+        Require (-not (Test-SnowCacheAlignment $cachePath $preset)) 'Lite must reject the Full vcpkg tree.'
+        [IO.File]::WriteAllText($cachePath, $cacheText.Replace($target.InstalledRoot, $lite.InstalledRoot))
+        Require (Test-SnowCacheAlignment $cachePath $preset) 'Lite must reuse its isolated dynamic vcpkg tree.'
+        [IO.File]::WriteAllText($cachePath, $cacheText)
+    }
     # Cache keys and protocol values are case sensitive; path values alone may vary.
     $pathVariant = [regex]::Replace($cacheText, '(?m)^(Qt6_DIR|CMAKE_GENERATOR_INSTANCE|VCPKG_INSTALLED_DIR|CMAKE_HOME_DIRECTORY):([^=]+)=(.*)$', {
         param($match)

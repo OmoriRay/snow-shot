@@ -14,6 +14,24 @@ POLICY = REPOSITORY / "cmake/SnowShotReleaseOptimization.cmake"
 
 
 class ReleaseOptimizationTests(unittest.TestCase):
+    def test_windows_unity_build_paths(self):
+        self.configure(fixture="""
+function(check_unity source binary expected)
+  set(CMAKE_HOST_WIN32 TRUE)
+  set(CMAKE_SOURCE_DIR "${source}")
+  set(CMAKE_BINARY_DIR "${binary}")
+  set_property(TARGET probe PROPERTY UNITY_BUILD OFF)
+  snow_enable_unity_build(probe)
+  get_target_property(actual probe UNITY_BUILD)
+  if(NOT actual STREQUAL expected)
+    message(FATAL_ERROR "Unexpected UNITY_BUILD=${actual} for ${source}, ${binary}")
+  endif()
+endfunction()
+check_unity("C:/Snow Shot" "C:/build~1" ON)
+check_unity("C:/截图" "C:/build" OFF)
+check_unity("C:/src" "C:/résumé" OFF)
+""")
+
     def configure(self, compiler="MSVC", optimization=True, size=True, fixture="", succeeds=True,
                   apple=False, architecture="x64", initial_ipo=False):
         with tempfile.TemporaryDirectory(prefix="snow-release-policy-") as temporary:

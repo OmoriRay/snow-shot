@@ -1530,9 +1530,11 @@ SettingsItemDefinition screenshotCompressionLevelItem() {
     return fixedSelectItem(
         QStringLiteral("screenshot-output.compression-level"),
         QT_TRANSLATE_NOOP("SettingsCatalog", "Compression level"),
-        QT_TRANSLATE_NOOP(
-            "SettingsCatalog",
-            "Choose the compression effort used for image output and history results"),
+        app::edition::isLite
+            ? QT_TRANSLATE_NOOP("SettingsCatalog", "Choose the compression level for saved images")
+            : QT_TRANSLATE_NOOP(
+                  "SettingsCatalog",
+                  "Choose the compression effort used for image output and history results"),
         QStringLiteral("screenshot/compression_level"),
         SettingsSelectBinding::ScreenshotCompressionLevel,
         {{QStringLiteral("low"), settingsText(QT_TRANSLATE_NOOP("SettingsCatalog", "Low"))},
@@ -1898,6 +1900,17 @@ SettingsItemDefinition screenshotPlayShutterSoundOnExportItem() {
         QStringLiteral("screenshot/play_shutter_sound_on_export"),
         SettingsSwitchBinding::ScreenshotPlayShutterSoundOnExport);
 }
+
+#if SNOW_SHOT_EDITION_LITE
+SettingsItemDefinition screenshotAutoRecognizeTextItem() {
+    return switchItem(
+        QStringLiteral("screenshot.auto-recognize-text"),
+        QT_TRANSLATE_NOOP("SettingsCatalog", "Auto-recognize text after selection"),
+        QT_TRANSLATE_NOOP("SettingsCatalog", "Show recognized text without copying it or closing the screenshot"),
+        QStringLiteral("screenshot/auto_recognize_text"),
+        SettingsSwitchBinding::ScreenshotAutoRecognizeText);
+}
+#endif
 
 #if SNOW_SHOT_ENABLE_QR_RECOGNITION
 SettingsItemDefinition screenshotAutoRecognizeQrCodeItem() {
@@ -2364,7 +2377,8 @@ SettingsItemDefinition translationServiceItem() {
     auto item = fixedSelectItem(
         QStringLiteral("translation.service"),
         QT_TRANSLATE_NOOP("SettingsCatalog", "Translation service"),
-        QT_TRANSLATE_NOOP("SettingsCatalog", "Choose the translation service or AI model"),
+        app::edition::isLite ? QT_TRANSLATE_NOOP("SettingsCatalog", "Choose a translation service")
+                             : QT_TRANSLATE_NOOP("SettingsCatalog", "Choose the translation service or AI model"),
         QStringLiteral("screenshot_translation/model"), SettingsSelectBinding::TranslationService,
         {});
     std::get<SettingsSelectDefinition>(item.payload).source =
@@ -3746,7 +3760,9 @@ constexpr CatalogInlineItem catalogItemScreenshotKeepAnnotationsEditableAfterPin
     .id = u"screenshot.keep-annotations-editable-after-pinning-to-screen",
     .title = settingsText(
         QT_TRANSLATE_NOOP("SettingsCatalog", "Keep annotations editable after pinning to screen")),
-    .description = settingsText(QT_TRANSLATE_NOOP(
+    .description = app::edition::isLite
+        ? settingsText(QT_TRANSLATE_NOOP("SettingsCatalog", "Allow undo and redo in pinned images"))
+        : settingsText(QT_TRANSLATE_NOOP(
         "SettingsCatalog", "Keep screenshot annotations editable with undo and redo history. "
                            "Pinned images retain the original layout without layout compaction")),
     .key = u"screenshot/keep_annotations_editable_after_pinning_to_screen",
@@ -4935,6 +4951,9 @@ constexpr TranslatableText catalogPageScreenRecordingAliases[] = {
 
 constexpr CatalogItemFactory
     catalogPageTextRecognitionTranslationSectionTextRecognitionSettingsItems[] = {
+#if SNOW_SHOT_EDITION_LITE
+        {screenshotAutoRecognizeTextItem},
+#endif
         {saveRecognitionResultAsImageItem},
         {defaultOcrFormattingItem},
         {defaultOcrPunctuationItem},
@@ -5865,11 +5884,85 @@ materializeCatalogPages(std::span<const CatalogPageRecord> records) {
     return pages;
 }
 
+#if SNOW_SHOT_EDITION_LITE
+// Assemble the Lite catalog before building route, shortcut and search indexes.
+constexpr CatalogSectionRecord liteSection(std::span<const CatalogSectionRecord> sections,
+                                           QStringView id) {
+    return *std::find_if(sections.begin(), sections.end(),
+                         [id](const auto& section) { return std::u16string_view(section.id.utf16(), section.id.size()) == std::u16string_view(id.utf16(), id.size()); });
+}
+
+constexpr auto liteGeneralTitle = settingsText(QT_TRANSLATE_NOOP("SettingsCatalog", "General & Auto-start"));
+constexpr auto liteShortcutsTitle = settingsText(QT_TRANSLATE_NOOP("SettingsCatalog", "Shortcuts"));
+constexpr auto liteScreenshotTitle = settingsText(QT_TRANSLATE_NOOP("SettingsCatalog", "Screenshot & Save"));
+constexpr auto liteOcrTitle = settingsText(QT_TRANSLATE_NOOP("SettingsCatalog", "Text Recognition (OCR)"));
+constexpr auto liteTranslationTitle = settingsText(QT_TRANSLATE_NOOP("SettingsCatalog", "Translation"));
+constexpr CatalogItemFactory liteStartup[] = {{autoStartItem}};
+constexpr CatalogSectionRecord liteGeneralSections[] = {
+    liteSection(catalogPageGeneralSections, u"language"),
+    {u"system-general", liteGeneralTitle, liteGeneralTitle, SettingsSectionReset::None, liteStartup},
+};
+constexpr CatalogSectionRecord liteShortcutSections[] = {
+    liteSection(catalogPageGlobalHotkeysSections, u"screenshot"),
+};
+constexpr CatalogSectionRecord liteScreenshotSections[] = {
+    liteSection(catalogPageScreenshotsSections, u"screenshot-settings"),
+    liteSection(catalogPageScreenshotsSections, u"interface-screenshot"),
+    liteSection(catalogPageScreenshotsSections, u"screenshot-capture"),
+    liteSection(catalogPageFilesHistorySections, u"screenshots"),
+};
+constexpr CatalogSectionRecord liteOcrSections[] = {
+    liteSection(catalogPageTextRecognitionTranslationSections, u"text-recognition-settings"),
+    liteSection(catalogPageTextRecognitionTranslationSections, u"interface-text-recognition"),
+    liteSection(catalogPageTextRecognitionTranslationSections, u"text-recognition"),
+};
+constexpr CatalogSectionRecord liteTranslationSections[] = {
+    liteSection(catalogPageTextRecognitionTranslationSections, u"translation-settings"),
+    liteSection(catalogPageConnectionsServicesSections, u"text-translation"),
+};
+constexpr CatalogPageRecord litePages[] = {
+    {u"general", u"/settings/general", liteGeneralTitle, liteGeneralTitle, liteGeneralSections},
+    {u"global-hotkeys", u"/", liteShortcutsTitle, liteShortcutsTitle, liteShortcutSections},
+    {u"screenshots", u"/settings/screenshots", liteScreenshotTitle, liteScreenshotTitle, liteScreenshotSections},
+    {u"text-recognition-translation", u"/settings/text-recognition-translation", liteOcrTitle, liteOcrTitle, liteOcrSections},
+    {u"connections-services", u"/settings/connections-services", liteTranslationTitle, liteTranslationTitle, liteTranslationSections},
+};
+#endif
+
 QVector<SettingsPageDefinition> builtInPages() {
+#if SNOW_SHOT_EDITION_LITE
+    auto pages = materializeCatalogPages(litePages);
+    for (auto& page : pages) {
+        for (auto& section : page.sections) {
+            section.items.removeIf([](const SettingsItemDefinition& item) {
+                if (const auto* shortcut = std::get_if<SettingsShortcutActionDefinition>(&item.payload))
+                    return !globalActionSupportedInBuild(shortcut->shortcutAction);
+                return item.configurationKey == u"cloud_upload/configuration" ||
+                       item.configurationKey == u"screenshot/auto_execute_after_text_recognition";
+            });
+        }
+    }
+    return pages;
+#else
     return materializeCatalogPages(catalogPages);
+#endif
 }
 
 QVector<SettingsNavigationNode> builtInNavigation() {
+    if constexpr (app::edition::isLite) {
+        return {
+            SettingsNavigationPageDefinition{QStringLiteral("nav.general"), QStringLiteral("general"),
+                [] { return outlined_icons::Setting(); }},
+            SettingsNavigationPageDefinition{QStringLiteral("nav.global-hotkeys"), QStringLiteral("global-hotkeys"),
+                [] { return outlined_icons::Thunderbolt(); }},
+            SettingsNavigationPageDefinition{QStringLiteral("nav.screenshots"), QStringLiteral("screenshots"),
+                [] { return outlined_icons::Function(); }},
+            SettingsNavigationPageDefinition{QStringLiteral("nav.text-recognition-translation"), QStringLiteral("text-recognition-translation"),
+                [] { return custom_outlined_icons::TextRecognition(); }},
+            SettingsNavigationPageDefinition{QStringLiteral("nav.connections-services"), QStringLiteral("connections-services"),
+                [] { return outlined_icons::Translation(); }},
+        };
+    }
     SettingsNavigationPageDefinition globalShortcuts;
     globalShortcuts.id = QStringLiteral("nav.global-hotkeys");
     globalShortcuts.pageId = QString::fromLatin1(GLOBAL_SHORTCUTS_PAGE_ID);
@@ -6145,6 +6238,8 @@ QString SettingsCatalog::shortcutActionTitle(GlobalShortcutAction action,
 }
 
 QVector<SettingsTrayMenuGroupDefinition> SettingsCatalog::trayMenuGroups() const {
+    if constexpr (app::edition::isLite)
+        return builtInTrayCommandManifest().groups;
     QVector<SettingsTrayMenuGroupDefinition> groups;
     const SettingsPageDefinition* globalShortcutsPage =
         page(QString::fromLatin1(GLOBAL_SHORTCUTS_PAGE_ID));
@@ -6397,6 +6492,25 @@ TrayCommandManifest buildBuiltInTrayCommandManifest() {
            GlobalShortcutAction::Screenshot,
            []() { return custom_outlined_icons::Exit(); }}}}};
 
+    if constexpr (app::edition::isLite) {
+        for (auto& group : manifest.groups) {
+            group.options.removeIf([](const SettingsTrayMenuOptionDefinition& option) {
+                return option.id != u"quick.screenshot" && option.id != u"quick.screenshot-scrolling" &&
+                       option.id != u"tray.show-main-window" && option.id != u"tray.exit";
+            });
+            for (auto& option : group.options) {
+                if (option.id == u"quick.screenshot")
+                    option.label = settingsText(QT_TRANSLATE_NOOP("SettingsCatalog", "Capture"));
+                else if (option.id == u"quick.screenshot-scrolling")
+                    option.label = settingsText(QT_TRANSLATE_NOOP("SettingsCatalog", "Scrolling Capture"));
+                else if (option.kind == SettingsTrayMenuOptionKind::ShowMainWindow)
+                    option.label = settingsText(QT_TRANSLATE_NOOP("SettingsCatalog", "Settings"));
+                else
+                    option.label = settingsText(QT_TRANSLATE_NOOP("SettingsCatalog", "Quit"));
+            }
+        }
+        manifest.groups.removeIf([](const auto& group) { return group.options.isEmpty(); });
+    }
     if constexpr (!app::edition::textTranslation) {
         for (auto& group : manifest.groups) {
             group.options.removeIf([](const SettingsTrayMenuOptionDefinition& option) {
@@ -6875,6 +6989,11 @@ QStringList SettingsCatalog::validationErrors() const {
                         expectedKey =
                             QStringLiteral("screenshot/confirm_before_exiting_via_shortcut");
                         break;
+#if SNOW_SHOT_EDITION_LITE
+                    case SettingsSwitchBinding::ScreenshotAutoRecognizeText:
+                        expectedKey = QStringLiteral("screenshot/auto_recognize_text");
+                        break;
+#endif
                     case SettingsSwitchBinding::ScreenshotAutoRecognizeQrCode:
                         expectedKey = QStringLiteral("screenshot/auto_recognize_qr_code");
                         break;
@@ -7655,6 +7774,8 @@ SettingsCatalog buildBuiltInSettingsCatalog() {
             }
         }
     }
+    if constexpr (app::edition::isLite)
+        return {std::move(pages), builtInNavigation(), {QStringLiteral("general"), QStringLiteral("language"), {}}};
     return {std::move(pages),
             builtInNavigation(),
             {QString::fromLatin1(GLOBAL_SHORTCUTS_PAGE_ID), QStringLiteral("screenshot"),

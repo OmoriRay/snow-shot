@@ -8,7 +8,10 @@
 #include "snow_shot/ocrtextoptions.h"
 #include "snow_shot/translation/translationlanguagecatalog.h"
 #include "snow_shot/presentation/components/translationserviceoptions.h"
+#include "snow_shot/app/edition.h"
+#if SNOW_SHOT_ENABLE_RECORDING
 #include "../recording/recordingaudiogainpopover.h"
+#endif
 #include "snow_shot/presentation/shortcutdisplaytext.h"
 
 #include "snow_shot/app/editionfeatures.h"
@@ -2150,7 +2153,9 @@ void ScreenshotToolPalette::setActiveTool(Tool tool) {
                               snow_shot::presentation::recordingMedia(m_recordingOutputFormat) ==
                                   snow_shot::presentation::RecordingMedia::AudioOnly))
         return;
-    if (!snow_shot::app::editionActionToolAvailable(actionToolItemId(tool)))
+    // Move and drawing tools have no action ID. Move resets the palette after scrolling.
+    if (const auto id = actionToolItemId(tool);
+        !id.isEmpty() && !snow_shot::app::editionActionToolAvailable(id))
         return;
     SNOW_SHOT_TOOLBAR_PERF_SCOPE("palette.set_active_tool");
     if (m_releasingSecondaryResources) {
@@ -6014,6 +6019,7 @@ void ScreenshotToolPalette::selectActionToolGroupEntry(const QString& itemId) {
 }
 
 void ScreenshotToolPalette::clearActionToolGroups() {
+#if SNOW_SHOT_ENABLE_RECORDING
     if (m_options.showRecordingControls) {
         closeRecordingAudioGainPopovers();
         if (m_recordMicrophoneGainPopover != nullptr) {
@@ -6023,6 +6029,7 @@ void ScreenshotToolPalette::clearActionToolGroups() {
             m_recordSystemAudioGainPopover->setTrigger(m_recordSystemAudioButton);
         }
     }
+#endif
     for (const ActionToolGroup& group : std::as_const(m_actionToolGroups)) {
         if (group.ownsTrigger) {
             if (m_activeToolButton == group.trigger) {
@@ -7500,7 +7507,7 @@ ScreenshotToolPalette::createFilterEditor(const FilterEditorConfig& config) {
     };
 
     ScreenshotToolPaletteFilterFamilyConfig familyConfig;
-    familyConfig.allowSmartErase = tool != Tool::AutoFilter;
+    familyConfig.allowSmartErase = !SNOW_SHOT_EDITION_LITE && tool != Tool::AutoFilter;
     familyConfig.controlsObjectName = config.controlsObjectName;
     familyConfig.typeSelectObjectName = config.typeSelectObjectName;
     familyConfig.intensityIconObjectName = config.intensityIconObjectName;
@@ -10781,6 +10788,7 @@ void ScreenshotToolPalette::replayMaterializedState(Tool tool) {
 }
 
 void ScreenshotToolPalette::addRecordingControls(QBoxLayout* layout) {
+#if SNOW_SHOT_ENABLE_RECORDING
     if (layout == nullptr) {
         return;
     }
@@ -10928,6 +10936,9 @@ void ScreenshotToolPalette::addRecordingControls(QBoxLayout* layout) {
     }
     updateRecordingControls();
     updateRecordingControlMetrics();
+#else
+    Q_UNUSED(layout);
+#endif
 }
 
 adqt::widgets::AdButton*
@@ -10958,6 +10969,7 @@ ScreenshotToolPalette::recordingActionSourceButton(const QString& itemId) const 
 }
 
 void ScreenshotToolPalette::activateRecordingAudio(RecordingAudioControl control) {
+#if SNOW_SHOT_ENABLE_RECORDING
     const bool microphone = control == RecordingAudioControl::Microphone;
     if (m_recordingSession.state() != RecordingState::Idle) {
         auto* popover = microphone ? m_recordMicrophoneGainPopover : m_recordSystemAudioGainPopover;
@@ -10969,9 +10981,13 @@ void ScreenshotToolPalette::activateRecordingAudio(RecordingAudioControl control
         setRecordingSystemAudioEnabled(!m_recordingSystemAudioEnabled);
         emit recordingSystemAudioToggled(m_recordingSystemAudioEnabled);
     }
+#else
+    Q_UNUSED(control);
+#endif
 }
 
 void ScreenshotToolPalette::refreshRecordingAudioGainTriggers() {
+#if SNOW_SHOT_ENABLE_RECORDING
     const auto refresh = [this](RecordingAudioGainPopover* popover, const QString& itemId) {
         if (popover == nullptr) {
             return;
@@ -10986,6 +11002,7 @@ void ScreenshotToolPalette::refreshRecordingAudioGainTriggers() {
     };
     refresh(m_recordMicrophoneGainPopover, QStringLiteral("microphone"));
     refresh(m_recordSystemAudioGainPopover, QStringLiteral("system-audio"));
+#endif
 }
 
 void ScreenshotToolPalette::updateToolbarRowGeometry(bool styleToolbarVisible) {
@@ -11362,6 +11379,7 @@ void ScreenshotToolPalette::refreshRecordingShortcutTooltips() {
 }
 
 void ScreenshotToolPalette::updateRecordingControls() {
+#if SNOW_SHOT_ENABLE_RECORDING
     const bool idle = m_recordingSession.state() == RecordingState::Idle;
     const bool recording = m_recordingSession.state() == RecordingState::Recording;
     const bool paused = m_recordingSession.state() == RecordingState::Paused;
@@ -11516,6 +11534,7 @@ void ScreenshotToolPalette::updateRecordingControls() {
         updateToolbarGeometry();
         emit visibleContentChanged();
     }
+#endif
 }
 
 void ScreenshotToolPalette::updateRecordingControlMetrics() {
@@ -11708,14 +11727,18 @@ void ScreenshotToolPalette::setLatexState(bool enabled, bool busy) {
 
 void ScreenshotToolPalette::setRecordingMicrophoneGainDb(int gainDb) {
     m_recordingMicrophoneGainDb = std::clamp(gainDb, -24, 24);
+#if SNOW_SHOT_ENABLE_RECORDING
     if (m_recordMicrophoneGainPopover)
         m_recordMicrophoneGainPopover->setGainDb(m_recordingMicrophoneGainDb);
+#endif
 }
 
 void ScreenshotToolPalette::setRecordingSystemAudioGainDb(int gainDb) {
     m_recordingSystemAudioGainDb = std::clamp(gainDb, -24, 24);
+#if SNOW_SHOT_ENABLE_RECORDING
     if (m_recordSystemAudioGainPopover)
         m_recordSystemAudioGainPopover->setGainDb(m_recordingSystemAudioGainDb);
+#endif
 }
 
 RecordingAudioGainPopover* ScreenshotToolPalette::recordingAudioGainPopover(bool microphone) const {
@@ -11723,10 +11746,12 @@ RecordingAudioGainPopover* ScreenshotToolPalette::recordingAudioGainPopover(bool
 }
 
 void ScreenshotToolPalette::closeRecordingAudioGainPopovers() {
+#if SNOW_SHOT_ENABLE_RECORDING
     if (m_recordMicrophoneGainPopover)
         m_recordMicrophoneGainPopover->close();
     if (m_recordSystemAudioGainPopover)
         m_recordSystemAudioGainPopover->close();
+#endif
 }
 
 void ScreenshotToolPalette::setCloudUploadBusy(bool busy) {

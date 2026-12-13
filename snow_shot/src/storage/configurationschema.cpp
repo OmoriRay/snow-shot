@@ -340,6 +340,8 @@ constexpr SchemaPosition defaultDrawingToolbarPositionsData[] = {
     {defaultDrawingToolbarPositionsGroup12, std::size(defaultDrawingToolbarPositionsGroup12)},
     {defaultDrawingToolbarPositionsGroup13, std::size(defaultDrawingToolbarPositionsGroup13)}};
 QVector<QStringList> defaultDrawingToolbarPositions() {
+    if constexpr (app::edition::isLite)
+        return app::liteDrawingPositions();
     return schemaPositions(defaultDrawingToolbarPositionsData,
                            std::size(defaultDrawingToolbarPositionsData));
 }
@@ -666,6 +668,7 @@ constexpr SchemaString kSchemaStrings77[] = {u"Esc"};
 constexpr SchemaString kSchemaStrings78[] = {u"Ctrl+C", u"Return"};
 constexpr SchemaString kSchemaStrings79[] = {u"Ctrl+Z"};
 constexpr SchemaString kSchemaStrings80[] = {u"Ctrl+Y"};
+constexpr SchemaString kLiteRedo[] = {u"Ctrl+Y", u"Ctrl+Shift+Z"};
 constexpr SchemaString kSchemaStrings81[] = {u"Ctrl+E"};
 constexpr SchemaString kSchemaStrings82[] = {u"Ctrl+C"};
 constexpr SchemaString kSchemaStrings83[] = {u"Ctrl+Shift+C"};
@@ -1404,7 +1407,8 @@ constexpr SchemaEntryDescriptor kEntryDescriptors[] = {
      ConfigurationValueKind::StringList, nullptr, nullptr, 2},
     {u"drawing_shortcuts/eraser", stringsDefault(kSchemaStrings45),
      ConfigurationValueKind::StringList, nullptr, nullptr, 2},
-    {u"drawing_shortcuts/reset_canvas", stringsDefault(kSchemaStrings46),
+    {u"drawing_shortcuts/reset_canvas",
+     app::edition::isLite ? emptyArrayDefault() : stringsDefault(kSchemaStrings46),
      ConfigurationValueKind::StringList, nullptr, nullptr, 2},
     {u"drawing_shortcuts/watermark", stringsDefault(kSchemaStrings47),
      ConfigurationValueKind::StringList, nullptr, nullptr, 2},
@@ -1496,7 +1500,8 @@ constexpr SchemaEntryDescriptor kEntryDescriptors[] = {
      ConfigurationValueKind::StringList, nullptr, nullptr, 2},
     {u"screenshot_shortcuts/undo", stringsDefault(kSchemaStrings79),
      ConfigurationValueKind::StringList, nullptr, nullptr, 2},
-    {u"screenshot_shortcuts/redo", stringsDefault(kSchemaStrings80),
+    {u"screenshot_shortcuts/redo",
+     app::edition::isLite ? stringsDefault(kLiteRedo) : stringsDefault(kSchemaStrings80),
      ConfigurationValueKind::StringList, nullptr, nullptr, 2},
     {u"context_menu_shortcuts/pin_to_screen", emptyArrayDefault(),
      ConfigurationValueKind::ShortcutList, nullptr, nullptr, 1},
@@ -1797,6 +1802,9 @@ constexpr SchemaEntryDescriptor kEntryDescriptors[] = {
      ConfigurationValueKind::StringList, nullptr, &kShutterSoundTargetsAllowed},
     {u"screenshot/play_shutter_sound_on_export", booleanDefault(false),
      ConfigurationValueKind::Boolean},
+#if SNOW_SHOT_EDITION_LITE
+    {u"screenshot/auto_recognize_text", booleanDefault(false), ConfigurationValueKind::Boolean},
+#endif
 #if SNOW_SHOT_ENABLE_QR_RECOGNITION
     {u"screenshot/auto_recognize_qr_code", booleanDefault(true), ConfigurationValueKind::Boolean},
 #endif
@@ -1881,8 +1889,8 @@ constexpr SchemaEntryDescriptor kEntryDescriptors[] = {
      ConfigurationValueKind::String},
     {u"screenshot_selection/selection_rect_presets", emptyArrayDefault(),
      ConfigurationValueKind::Structured},
-    {u"capture_history/retention_mode", stringDefault(u"full"), ConfigurationValueKind::String,
-     nullptr, &kAllowedHistoryModes},
+    {u"capture_history/retention_mode", app::edition::history ? stringDefault(u"full") : stringDefault(u"disabled"),
+     ConfigurationValueKind::String, nullptr, &kAllowedHistoryModes},
     {u"capture_history/keep_permanently", booleanDefault(false), ConfigurationValueKind::Boolean},
     {u"capture_history/compression_level", stringDefault(u"medium"), ConfigurationValueKind::String,
      nullptr, &kSchemaAllowed69},
@@ -1892,7 +1900,7 @@ constexpr SchemaEntryDescriptor kEntryDescriptors[] = {
      &kSchemaRange25},
     {u"capture_history/max_disk_mib", integerDefault(1024), ConfigurationValueKind::Integer,
      &kSchemaRange26},
-    {u"pinned_history/enabled", booleanDefault(true), ConfigurationValueKind::Boolean},
+    {u"pinned_history/enabled", booleanDefault(app::edition::history), ConfigurationValueKind::Boolean},
     {u"pinned_history/keep_permanently", booleanDefault(false), ConfigurationValueKind::Boolean},
     {u"pinned_history/compression_level", stringDefault(u"medium"), ConfigurationValueKind::String,
      nullptr, &kSchemaAllowed69},
@@ -2955,6 +2963,10 @@ ConfigurationNormalization ConfigurationSchema::normalize(const QString& key,
     if (schemaEntry == nullptr) {
         return {};
     }
+    if constexpr (!app::edition::history) {
+        if (key == u"capture_history/retention_mode" || key == u"pinned_history/enabled")
+            return {schemaEntry->defaultValue, true, value != schemaEntry->defaultValue};
+    }
     if (const auto* action = mouse::forKey(key)) {
         const auto binding = mouse::decode(value);
         if (!binding || !mouse::allowed(*action, *binding))
@@ -3304,6 +3316,18 @@ void repairOcrCopyShortcut(QMap<QString, QJsonValue>& values) {
 QMap<QString, QJsonValue> ConfigurationSchema::migrateLegacyValues(QMap<QString, QJsonValue> values,
                                                                    int version,
                                                                    const QString& defaultScope) {
+    if constexpr (app::edition::isLite) {
+        // Lite previously persisted Ctrl+Shift+Z as Reset Canvas. Preserve custom bindings.
+        const auto reset = QStringLiteral("drawing_shortcuts/reset_canvas");
+        const auto redo = QStringLiteral("screenshot_shortcuts/redo");
+        if (normalize(reset, values.value(reset)).value ==
+                normalize(reset, QJsonArray{QStringLiteral("Ctrl+Shift+Z")}).value &&
+            normalize(redo, values.value(redo)).value ==
+                normalize(redo, QJsonArray{QStringLiteral("Ctrl+Y")}).value) {
+            values.insert(reset, defaultValue(reset));
+            values.insert(redo, defaultValue(redo));
+        }
+    }
     if (version > 0 && version < 13) {
         const auto text = values.value(QStringLiteral("drawing/text_style")).toObject();
         auto centered = text;

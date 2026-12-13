@@ -1043,6 +1043,10 @@ bool BuiltInSettingsBackend::switchValue(SettingsSwitchBinding binding) const {
         return storage::ScreenshotSettings().showCursor();
     case SettingsSwitchBinding::ScreenshotCaptureUiInScrollingScreenshot:
         return storage::ScreenshotSettings().captureUiInScrollingScreenshot();
+#if SNOW_SHOT_EDITION_LITE
+    case SettingsSwitchBinding::ScreenshotAutoRecognizeText:
+        return storage::ScreenshotSettings().autoRecognizeText();
+#endif
     case SettingsSwitchBinding::ScreenshotAutoRecognizeQrCode:
 #if SNOW_SHOT_ENABLE_QR_RECOGNITION
         return storage::ScreenshotSettings().autoRecognizeQrCode();
@@ -1364,6 +1368,10 @@ bool BuiltInSettingsBackend::applySwitchValue(SettingsSwitchBinding binding, boo
             emit synchronized();
         return accepted;
     }
+#if SNOW_SHOT_EDITION_LITE
+    if (binding == SettingsSwitchBinding::ScreenshotAutoRecognizeText)
+        return storage::ScreenshotSettings().setAutoRecognizeText(value);
+#endif
     if (binding == SettingsSwitchBinding::ScreenshotAutoRecognizeQrCode) {
 #if SNOW_SHOT_ENABLE_QR_RECOGNITION
         return storage::ScreenshotSettings().setAutoRecognizeQrCode(value);
@@ -1591,6 +1599,9 @@ bool BuiltInSettingsBackend::applySwitchValue(SettingsSwitchBinding binding, boo
     case SettingsSwitchBinding::ScreenshotQuickSelectionModification:
     case SettingsSwitchBinding::ScreenshotShowCursor:
     case SettingsSwitchBinding::ScreenshotCaptureUiInScrollingScreenshot:
+#if SNOW_SHOT_EDITION_LITE
+    case SettingsSwitchBinding::ScreenshotAutoRecognizeText:
+#endif
     case SettingsSwitchBinding::ScreenshotAutoRecognizeQrCode:
     case SettingsSwitchBinding::ScreenshotPlayShutterSoundOnExport:
     case SettingsSwitchBinding::ScreenshotConfirmBeforeExitingViaShortcut:
@@ -3018,6 +3029,10 @@ SettingsResetResult BuiltInSettingsBackend::resetSectionWithResults(SettingsSect
         });
     case SettingsSectionReset::TextRecognitionBehavior:
         return resetValues({
+#if SNOW_SHOT_EDITION_LITE
+            {QStringLiteral("screenshot/auto_recognize_text"),
+             storage::ConfigurationSchema::defaultValue(QStringLiteral("screenshot/auto_recognize_text"))},
+#endif
             {QStringLiteral("text_recognition/show_original_image_preview"),
              storage::ConfigurationSchema::defaultValue(
                  QStringLiteral("text_recognition/show_original_image_preview"))},

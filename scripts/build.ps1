@@ -2,6 +2,8 @@
 param(
     [ValidateSet(
         "windows-msvc-debug",
+        "snow-shot-lite-msvc-debug",
+        "snow-shot-lite-msvc-release",
         "windows-msvc-performance",
         "windows-clang-portability",
         "snow-shot-msvc-release",

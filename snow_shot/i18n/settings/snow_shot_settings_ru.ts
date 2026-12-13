@@ -1894,6 +1894,10 @@
             <translation>Разрешать изменять размер выделенной области, потянув за её края, когда активны инструменты, отличные от перемещения</translation>
         </message>
         <message>
+            <source>Allow undo and redo in pinned images</source>
+            <translation>Разрешить отмену и повтор действий на закреплённых изображениях</translation>
+        </message>
+        <message>
             <source>Always</source>
             <translation>Всегда</translation>
         </message>
@@ -2068,6 +2072,10 @@
         <message>
             <source>Auto-recognize QR code</source>
             <translation>Автоматически распознавать QR-коды</translation>
+        </message>
+        <message>
+            <source>Auto-recognize text after selection</source>
+            <translation>Автоматически распознавать текст после выделения</translation>
         </message>
         <message>
             <source>Auto-save</source>
@@ -2314,6 +2322,10 @@
             <translation>Дочерние элементы</translation>
         </message>
         <message>
+            <source>Choose a translation service</source>
+            <translation>Выберите сервис перевода</translation>
+        </message>
+        <message>
             <source>Choose actions that use their usual screenshot workflow</source>
             <translation>Выберите действия, для которых сохраняется обычный порядок работы со снимком</translation>
         </message>
@@ -2384,6 +2396,10 @@
         <message>
             <source>Choose the compression effort used for image output and history results</source>
             <translation>Выберите степень сжатия для выходных изображений и результатов в истории</translation>
+        </message>
+        <message>
+            <source>Choose the compression level for saved images</source>
+            <translation>Выберите степень сжатия сохраняемых изображений</translation>
         </message>
         <message>
             <source>Choose the default font for newly pinned text</source>
@@ -3328,6 +3344,10 @@
         <message>
             <source>General</source>
             <translation>Общие</translation>
+        </message>
+        <message>
+            <source>General &amp; Auto-start</source>
+            <translation>Общие настройки и автозапуск</translation>
         </message>
         <message>
             <source>General system integration settings</source>
@@ -4358,6 +4378,10 @@
             <translation>Быстрое изменение выделения</translation>
         </message>
         <message>
+            <source>Quit</source>
+            <translation>Выйти</translation>
+        </message>
+        <message>
             <source>Rapidly drag a pinned window back and forth to show hidden pinned windows in the current group, or hide the other pinned windows when none are hidden</source>
             <translation>Быстро двигать закреплённое окно туда-сюда, чтобы показать скрытые закреплённые окна текущей группы или скрыть остальные, если скрытых нет</translation>
         </message>
@@ -4802,6 +4826,10 @@
             <translation>Скриншот</translation>
         </message>
         <message>
+            <source>Screenshot &amp; Save</source>
+            <translation>Снимок экрана и сохранение</translation>
+        </message>
+        <message>
             <source>Screenshot API</source>
             <translation>API скриншотов</translation>
         </message>
@@ -4868,6 +4896,10 @@
         <message>
             <source>Screenshots</source>
             <translation>Скриншоты</translation>
+        </message>
+        <message>
+            <source>Scrolling Capture</source>
+            <translation>Скриншот с прокруткой</translation>
         </message>
         <message>
             <source>Scrolling screenshot</source>
@@ -5134,6 +5166,10 @@
             <translation>Горячие клавиши инструментов скриншота и перемещения курсора</translation>
         </message>
         <message>
+            <source>Shortcuts</source>
+            <translation>Горячие клавиши</translation>
+        </message>
+        <message>
             <source>Show a button in the text recognition toolbar that sends recognized text to the translation page</source>
             <translation>Показывать в панели инструментов распознавания текста кнопку отправки распознанного текста на страницу перевода</translation>
         </message>
@@ -5176,6 +5212,10 @@
         <message>
             <source>Show original image preview</source>
             <translation>Показывать предпросмотр исходного изображения</translation>
+        </message>
+        <message>
+            <source>Show recognized text without copying it or closing the screenshot</source>
+            <translation>Показывать распознанный текст без копирования и завершения захвата экрана</translation>
         </message>
         <message>
             <source>Show recording status prompts</source>
@@ -5504,6 +5544,10 @@
         <message>
             <source>Text</source>
             <translation>Текст</translation>
+        </message>
+        <message>
+            <source>Text Recognition (OCR)</source>
+            <translation>Распознавание текста (OCR)</translation>
         </message>
         <message>
             <source>Text background</source>

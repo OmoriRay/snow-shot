@@ -292,6 +292,10 @@ class ScreenshotSettings final {
     bool setShutterSoundTargets(const QStringList& targets) const;
     [[nodiscard]] bool playShutterSoundOnExport() const;
     bool setPlayShutterSoundOnExport(bool enabled) const;
+#if SNOW_SHOT_EDITION_LITE
+    [[nodiscard]] bool autoRecognizeText() const;
+    bool setAutoRecognizeText(bool enabled) const;
+#endif
 #if SNOW_SHOT_ENABLE_QR_RECOGNITION
     [[nodiscard]] bool autoRecognizeQrCode() const;
     bool setAutoRecognizeQrCode(bool enabled) const;

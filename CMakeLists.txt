@@ -10,6 +10,22 @@ if(CMAKE_HOST_WIN32 AND CMAKE_CXX_COMPILER MATCHES "clang-cl")
     set(CMAKE_AR "${SNOW_MSVC_LIB_EXECUTABLE}" CACHE FILEPATH "MSVC archiver for clang-cl." FORCE)
 endif()
 
+# vcpkg evaluates the manifest during project(), before subprojects exist.
+option(SNOW_APPS_BUILD_SNOW_SHOT_LITE "Build the isolated Windows Snow Shot Lite edition." OFF)
+if(SNOW_APPS_BUILD_SNOW_SHOT_LITE)
+    if(SNOW_APPS_BUILD_SNOW_SHOT OR SNOW_APPS_BUILD_SNOW_SHOT_MINI)
+        message(FATAL_ERROR "Configure Lite in a separate build tree with Full and Mini disabled.")
+    endif()
+    set(SNOW_APPS_BUILD_SNOW_SHOT OFF CACHE BOOL "Build Snow Shot.")
+    set(VCPKG_MANIFEST_FEATURES "snow-shot-lite" CACHE STRING "Lite native dependencies." FORCE)
+    set(SNOW_IMAGE_PROFILE "lite" CACHE STRING "Snow Image codec profile." FORCE)
+    set(SNOW_SHOT_ENABLE_MCP OFF CACHE BOOL "Lite does not ship MCP." FORCE)
+endif()
+
+# Full and Mini still build and package their own worker and crash bridge.
+set(SNOW_SHOT_USE_PREBUILT_OCR_RUNTIME ${SNOW_APPS_BUILD_SNOW_SHOT_LITE} CACHE BOOL
+    "Stage the trusted OCR runtime instead of building the nightly worker." FORCE)
+
 project(snow_apps VERSION 0.2.0 LANGUAGES CXX)
 
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/SnowBuildToolchain.cmake")
@@ -77,7 +93,14 @@ option(SNOW_APPS_BUILD_ANT_DESIGN_QT "Build the Ant Design Qt libraries." ON)
 option(SNOW_APPS_BUILD_SNOW_IMAGE "Build the Snow Image library." ON)
 option(SNOW_APPS_BUILD_DRAW_ENGINE "Build the Snow Draw Engine Qt library." ON)
 option(SNOW_APPS_BUILD_DRAW_ENGINE_DEMO "Build the Snow Draw Engine Qt demo." OFF)
+if(SNOW_APPS_BUILD_SNOW_SHOT_LITE AND (NOT WIN32 OR SNOW_SHOT_DISTRIBUTION_CHANNEL STREQUAL "store"))
+    message(FATAL_ERROR "Snow Shot Lite requires the Windows standalone channel.")
+endif()
 option(SNOW_APPS_BUILD_SNOW_SHOT "Build Snow Shot." ON)
+set(_snow_build_app OFF)
+if(SNOW_APPS_BUILD_SNOW_SHOT OR SNOW_APPS_BUILD_SNOW_SHOT_LITE)
+    set(_snow_build_app ON)
+endif()
 set(_snow_mini_default ${SNOW_APPS_BUILD_SNOW_SHOT})
 if(APPLE AND NOT CMAKE_OSX_ARCHITECTURES STREQUAL "arm64")
     set(_snow_mini_default OFF)
@@ -143,7 +166,7 @@ set(SNOW_RUST_RELEASE_PROFILE "release" CACHE STRING
 snow_workspace_configure_paths()
 # Resolve imported metadata before configuring codecs, CRT linkage, or creating
 # any workspace targets. Subprojects also use this contract when built alone.
-if(SNOW_APPS_BUILD_ANT_DESIGN_QT OR SNOW_APPS_BUILD_DRAW_ENGINE OR SNOW_APPS_BUILD_SNOW_SHOT)
+if(SNOW_APPS_BUILD_ANT_DESIGN_QT OR SNOW_APPS_BUILD_DRAW_ENGINE OR _snow_build_app)
     snow_find_qt(COMPONENTS Core Gui GLOBAL)
 endif()
 snow_workspace_configure_options()
@@ -176,6 +199,8 @@ if(SNOW_IMAGE_PROFILE STREQUAL "full")
     set(_snow_workspace_image_codecs
         ${_snow_workspace_all_image_codecs}
     )
+elseif(SNOW_IMAGE_PROFILE STREQUAL "lite")
+    set(_snow_workspace_image_codecs PNG JPEG WEBP)
 elseif(SNOW_APPS_BUILD_SNOW_SHOT)
     # Keep Snow Shot's raster export codecs and animated pin decoders in the
     # minimal workspace configuration as well as the full profile.
@@ -203,45 +228,51 @@ if(SNOW_APPS_BUILD_TESTS OR SNOW_SHOT_BUILD_RUNTIME_TESTS)
     enable_testing()
 endif()
 
-if(SNOW_APPS_BUILD_SNOW_SHOT)
+if(_snow_build_app)
     set(_snow_scrolling_perf_features)
     if(SNOW_SHOT_SCROLLING_PERF_DETAIL)
         list(APPEND _snow_scrolling_perf_features perf-instrumentation)
     endif()
+    set(_snow_ffi_options)
+    set(_snow_ffi_features ${_snow_scrolling_perf_features})
+    set(_snow_ffi_targets snow_capture_c snow_ui_selector_c snow_stitch_images_c
+        snow_draw_engine_c snow_visual_region_detector_c)
+    if(SNOW_APPS_BUILD_SNOW_SHOT_LITE)
+        set(_snow_ffi_options NO_DEFAULT_FEATURES)
+        list(APPEND _snow_ffi_features selected-text language-detection)
+    else()
+        list(APPEND _snow_ffi_targets snow_recording_c snow_recording_effects_c)
+    endif()
     snow_add_rust_static_library(snow_shot_rust_ffi_bundle
+        ${_snow_ffi_options}
         PACKAGE snow-shot-rust-ffi
         MANIFEST_DIR "${CMAKE_CURRENT_SOURCE_DIR}/snow_rust_ffi"
         OUTPUT_NAME snow_shot_rust_ffi
-        FEATURES ${_snow_scrolling_perf_features}
+        FEATURES ${_snow_ffi_features}
         STRIP_MSVC_DIRECTIVES
     )
     snow_add_rust_bundle_selector(snow_shot_rust_ffi_selector snow_shot_rust_ffi_bundle)
-    foreach(_snow_rust_ffi_target IN ITEMS
-            snow_capture_c
-            snow_recording_c
-            snow_recording_effects_c
-            snow_ui_selector_c
-            snow_stitch_images_c
-            snow_draw_engine_c
-            snow_visual_region_detector_c)
+    foreach(_snow_rust_ffi_target IN LISTS _snow_ffi_targets)
         add_library("${_snow_rust_ffi_target}" INTERFACE)
         target_link_libraries("${_snow_rust_ffi_target}" INTERFACE
             snow_shot_rust_ffi_selector)
     endforeach()
     unset(_snow_rust_ffi_target)
-    target_include_directories(snow_recording_effects_c INTERFACE
-        "${CMAKE_CURRENT_SOURCE_DIR}/snow-crates/crates/snow-recording-effects-c/include")
+    if(TARGET snow_recording_effects_c)
+        target_include_directories(snow_recording_effects_c INTERFACE
+            "${CMAKE_CURRENT_SOURCE_DIR}/snow-crates/crates/snow-recording-effects-c/include")
+    endif()
 endif()
 
 if(SNOW_APPS_BUILD_ANT_DESIGN_QT AND NOT SNOW_APPS_BUILD_SNOW_IMAGE)
     message(FATAL_ERROR "SNOW_APPS_BUILD_ANT_DESIGN_QT requires SNOW_APPS_BUILD_SNOW_IMAGE=ON")
 endif()
-if(SNOW_APPS_BUILD_SNOW_SHOT AND
+if(_snow_build_app AND
    (NOT SNOW_APPS_BUILD_ANT_DESIGN_QT OR
     NOT SNOW_APPS_BUILD_SNOW_IMAGE OR
     NOT SNOW_APPS_BUILD_DRAW_ENGINE))
     message(FATAL_ERROR
-        "SNOW_APPS_BUILD_SNOW_SHOT requires Ant Design Qt, Snow Image, and the Draw Engine")
+        "Snow Shot requires Ant Design Qt, Snow Image, and the Draw Engine")
 endif()
 
 if(SNOW_APPS_BUILD_SNOW_IMAGE)
@@ -292,7 +323,7 @@ if(SNOW_APPS_BUILD_DRAW_ENGINE)
     add_subdirectory(snow_draw_engine_qt "${CMAKE_BINARY_DIR}/snow_draw_engine_qt")
 endif()
 
-if(SNOW_APPS_BUILD_SNOW_SHOT)
+if(_snow_build_app)
     set(SNOW_SHOT_BUILD_TESTS ${SNOW_APPS_BUILD_TESTS} CACHE BOOL
         "Build Snow Shot tests." FORCE)
     set(SNOW_SHOT_BUILD_BENCHMARKS ${SNOW_APPS_BUILD_BENCHMARKS} CACHE BOOL
@@ -307,10 +338,12 @@ if(SNOW_APPS_BUILD_SNOW_SHOT)
         "Snow Shot API base URL." FORCE)
     set(SNOW_SHOT_FREE_TRANSLATION_API_BASE_URL "${SNOW_APPS_FREE_TRANSLATION_API_BASE_URL}" CACHE STRING
         "Free translation API base URL." FORCE)
-    set(SNOW_SHOT_LIBCLANG_DIR "${SNOW_LIBCLANG_BIN_DIR}" CACHE PATH
-        "Directory containing libclang.dll for Rust bindgen." FORCE)
-    set(SNOW_SHOT_FFMPEG_BIN_DIR "${SNOW_FFMPEG_ROOT}/bin" CACHE PATH
-        "Directory containing FFmpeg runtime DLLs." FORCE)
+    if(SNOW_APPS_BUILD_SNOW_SHOT)
+        set(SNOW_SHOT_LIBCLANG_DIR "${SNOW_LIBCLANG_BIN_DIR}" CACHE PATH
+            "Directory containing libclang.dll for Rust bindgen." FORCE)
+        set(SNOW_SHOT_FFMPEG_BIN_DIR "${SNOW_FFMPEG_ROOT}/bin" CACHE PATH
+            "Directory containing FFmpeg runtime DLLs." FORCE)
+    endif()
     set(SNOW_DRAW_ENGINE_QT_BUILD_DEMO ${SNOW_APPS_BUILD_DRAW_ENGINE_DEMO} CACHE BOOL
         "Build the nested draw engine demo." FORCE)
     set(SNOW_DRAW_ENGINE_QT_BUILD_TESTS ${SNOW_APPS_BUILD_TESTS} CACHE BOOL

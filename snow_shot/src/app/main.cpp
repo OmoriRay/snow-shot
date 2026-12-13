@@ -23,13 +23,21 @@
 #include "widgets/platform_compatibility.h"
 #include "snow_shot/presentation/components/screenshothistorypagewidget.h"
 #include "snow_shot/storage/applicationstorage.h"
+#if SNOW_SHOT_ENABLE_UPDATER
 #include "snow_shot/update/startupupdate.h"
+#endif
 #include "snow_shot/diagnostics/diagnostics.h"
 #include "snow_shot/diagnostics/diagnosticspaths.h"
+#if SNOW_SHOT_ENABLE_RECORDING
 #include "snow_shot/diagnostics/ffmpegdiagnostics.h"
+#endif
+#if SNOW_SHOT_ENABLE_CRASHPAD
 #include "diagnosticsbridge.h"
+#endif
 #include "startupregistrationreport.h"
+#if SNOW_SHOT_ENABLE_UPDATER
 #include "updateprobe.h"
+#endif
 #include "snow_shot/storage/settingsadapters.h"
 #include "../presentation/capture/screenshotcaptureperfinstrumentation.h"
 #include "../presentation/capture/screenshotscrollingpipeline.h"
@@ -58,7 +66,9 @@
 #include <optional>
 #include <cstdio>
 #include "snow_capture.h"
+#if SNOW_SHOT_ENABLE_RECORDING
 #include "snow_recording.h"
+#endif
 #ifdef SNOW_SHOT_MCP_TEST_FIXTURE
 #include "snow_shot/storage/capturehistoryrepository.h"
 #include "snow_draw_engine_qt/snow_canvas_runtime.h"
@@ -66,8 +76,10 @@ int runMcpApplicationLifecycleTests(int argc, char** argv);
 int runMcpSourceResolverTests(int argc, char** argv);
 #endif
 #ifdef Q_OS_MACOS
+#if SNOW_SHOT_ENABLE_RECORDING
 #include "snow_recording_macos.h"
 #include "snow_shot/diagnostics/microphonediagnostics.h"
+#endif
 #include "snow_shot/platform/macos/loginitemservice.h"
 #include "snow_shot/platform/macos/rastercolorspace.h"
 #include <QScopeGuard>
@@ -82,7 +94,9 @@ int runMcpSourceResolverTests(int argc, char** argv);
 #include <Windows.h>
 #endif
 
+#if SNOW_SHOT_ENABLE_CRASHPAD
 extern "C" void snow_diagnostics_install_panic_hook(void (*callback)(const unsigned char*, size_t));
+#endif
 
 #ifdef SNOW_SHOT_CONTROLLER_LIFETIME_TESTS
 int runScreenshotControllerLifetimeTests(int argc, char** argv);
@@ -104,10 +118,12 @@ startupDiagnosticsOptions(const QString& selectedDirectory, const QString& appli
          storeManaged ? snow_shot::app::distribution::packageFamilyName() : QString()});
 }
 
+#if SNOW_SHOT_ENABLE_UPDATER
 #ifndef Q_OS_MACOS
 QString updateInstallationRoot(const QString& executableDirectory) {
     return QFileInfo(executableDirectory).dir().absolutePath();
 }
+#endif
 #endif
 } // namespace
 
@@ -265,6 +281,7 @@ int main(int argc, char* argv[]) {
             return result;
         administratorRestart = true;
     }
+#if SNOW_SHOT_ENABLE_RECORDING
 #ifdef Q_OS_MACOS
     // Runs the shipped recording bridge with the Cocoa event loop, without user storage.
     if (argc >= 3 && QString::fromLocal8Bit(argv[1]) == u"--recording-macos-probe") {
@@ -405,6 +422,8 @@ int main(int argc, char* argv[]) {
         }
         return result == SNOW_RECORDING_RESULT_OK ? 0 : 1;
     }
+#endif
+#if SNOW_SHOT_ENABLE_UPDATER
     // A probe runs before diagnostics, singleton acquisition, or any live user-state access.
     if (const auto probeRequest = snow_shot::app::inspectUpdateProbeRequest(
             argc, argv, QCoreApplication::applicationVersion())) {
@@ -426,6 +445,7 @@ int main(int argc, char* argv[]) {
              },
              [&] { storage.shutdown(); }});
     }
+#endif
 #ifdef Q_OS_MACOS
     // Exercise normal pre-application startup without touching live user state.
     if (argc == 2 && QString::fromLocal8Bit(argv[1]) == u"--startup-probe") {
@@ -444,7 +464,9 @@ int main(int argc, char* argv[]) {
             snow_capture_set_backend_attempt_callback(nullptr);
             snow_capture_set_first_frame_timeout_callback(nullptr);
 #endif
+#if SNOW_SHOT_ENABLE_RECORDING
             snow_shot::diagnostics::stopFfmpegDiagnostics();
+#endif
             snow_shot::diagnostics::DiagnosticsService::instance().shutdown();
         }
     };
@@ -456,6 +478,7 @@ int main(int argc, char* argv[]) {
         const auto& selectedStorage = *storageOptions.resolvedDirectory;
         auto options =
             startupDiagnosticsOptions(selectedStorage.effectiveDirectory, applicationName);
+#if SNOW_SHOT_ENABLE_CRASHPAD
 #ifdef Q_OS_MACOS
         constexpr auto handlerName = "crashpad_handler";
 #else
@@ -465,21 +488,28 @@ int main(int argc, char* argv[]) {
             options.handlerPath = QDir(selectedStorage.executableDirectory)
                                       .filePath(QString::fromLatin1(handlerName));
         }
+#else
+        options.enableCrashCapture = false;
+#endif
         options.version = QStringLiteral(SNOW_DIAGNOSTICS_VERSION);
         options.revision = QStringLiteral(SNOW_DIAGNOSTICS_REVISION);
         options.buildConfiguration = QStringLiteral(SNOW_DIAGNOSTICS_BUILD);
         // The writer can recover previous sessions while the primary completes startup.
         options.waitForInitialFlush = false;
         snow_shot::diagnostics::DiagnosticsStartup startup(std::move(options));
+#if SNOW_SHOT_ENABLE_CRASHPAD
         snow_diagnostics_install_panic_hook(snow_diag_panic);
+#endif
         return startup;
     };
     auto reservation = snow_shot::app::SingleInstanceCoordinator::reservePrimaryLock();
     std::optional<snow_shot::diagnostics::DiagnosticsStartup> earlyDiagnostics;
     if (reservation) {
         earlyDiagnostics.emplace(prepareDiagnostics());
+#if SNOW_SHOT_ENABLE_CRASHPAD
         constexpr char event[] = "application.platform_start";
         snow_diag_breadcrumb(event, sizeof(event) - 1);
+#endif
     }
     // Capture overlays embed native window-type children (the floating tool
     // palette) alongside alien, click-through children (selection toolbar,
@@ -512,8 +542,10 @@ int main(int argc, char* argv[]) {
         applicationRestart ? snow_shot::app::normalApplicationArguments(QApplication::arguments())
                            : QApplication::arguments();
     auto launchArguments = snow_shot::app::processLaunchOperands(processArguments);
+#if SNOW_SHOT_ENABLE_UPDATER
     const bool updaterRelaunch = snow_shot::update::isStartupUpdateRelaunch(launchArguments);
     launchArguments = snow_shot::update::normalStartupArguments(std::move(launchArguments));
+#endif
 #ifdef Q_OS_MACOS
     launchArguments = snow_shot::platform::macos::loginItemLaunchArguments(
         launchArguments, snow_shot::platform::macos::initialNativeLoginItemLaunch());
@@ -537,6 +569,7 @@ int main(int argc, char* argv[]) {
         snow_shot::diagnostics::DiagnosticsService::instance().startPrepared(prepareDiagnostics());
     }
 
+#if SNOW_SHOT_ENABLE_UPDATER
 #ifndef Q_OS_MACOS
     // macOS updates use a downloaded DMG, not the standalone transaction helper.
     if (!snow_shot::app::distribution::isStoreManaged()) {
@@ -591,16 +624,21 @@ int main(int argc, char* argv[]) {
         }
     }
 #endif
+#endif
+#if SNOW_SHOT_ENABLE_RECORDING
     snow_shot::diagnostics::installFfmpegDiagnostics();
+#endif
 #ifdef Q_OS_WIN
     snow_capture_set_backend_attempt_callback(
         snow_shot::diagnostics::captureBackendAttemptCallback);
     snow_capture_set_first_frame_timeout_callback(
         snow_shot::diagnostics::captureFirstFrameTimeoutCallback);
 #endif
+#if SNOW_SHOT_ENABLE_RECORDING
 #ifdef Q_OS_MACOS
     snow_recording_macos_set_microphone_diagnostic_callback(
         snow_shot::diagnostics::recordMicrophoneFailure);
+#endif
 #endif
 
     adqt::widgets::initializePlatformCompatibility(app);
@@ -689,6 +727,7 @@ int main(int argc, char* argv[]) {
     adqt::locale::LocaleManager::instance().applyTo(app);
     snow_shot::presentation::LanguageManager::instance().initialize();
     snow_shot::presentation::styles::ThemeManager::instance().initialize(app);
+#if SNOW_SHOT_ENABLE_UPDATER
 #ifdef Q_OS_WIN
     if (!snow_shot::app::distribution::isStoreManaged() && !updaterRelaunch &&
         snow_shot::update::startupUpdateMayDelayLaunch(launchArguments) &&
@@ -759,6 +798,7 @@ int main(int argc, char* argv[]) {
 #else
     static_cast<void>(updaterRelaunch);
 #endif
+#endif
     adqt::widgets::AdTooltip::installApplicationTooltips();
 
     snow_shot::app::ApplicationController applicationController(app);
@@ -766,6 +806,7 @@ int main(int argc, char* argv[]) {
         return applicationController.acceptsLaunchRequest(arguments);
     });
     applicationController.start(launchArguments, [&] {
+#if !SNOW_SHOT_EDITION_LITE
 #ifdef Q_OS_WIN
         snow_shot::platform::windows::removeExpiredShellBatches(
             snow_shot::platform::windows::shellBatchDirectory(
@@ -776,6 +817,7 @@ int main(int argc, char* argv[]) {
         if (!result.success) {
             snow_shot::app::reportStartupRegistrationFailure(result.error);
         }
+#endif
 #endif
 #ifndef Q_OS_MACOS
         const auto startupSettings = snow_shot::storage::SystemSettings();
@@ -791,8 +833,12 @@ int main(int argc, char* argv[]) {
     QTimer::singleShot(0, &app, [&] {
         singleInstance.setLaunchRequestHandler(
             [&applicationController](const QStringList& arguments) {
+#if SNOW_SHOT_ENABLE_UPDATER
                 applicationController.handleLaunchRequest(
                     snow_shot::update::normalStartupArguments(arguments));
+#else
+                applicationController.handleLaunchRequest(arguments);
+#endif
             });
         singleInstance.finishPrimaryStartup();
     });

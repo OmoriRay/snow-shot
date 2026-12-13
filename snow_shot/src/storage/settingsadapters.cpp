@@ -1197,6 +1197,16 @@ bool ScreenshotSettings::setPlayShutterSoundOnExport(bool enabled) const {
     return cache().setValue(QStringLiteral("screenshot/play_shutter_sound_on_export"), enabled);
 }
 
+#if SNOW_SHOT_EDITION_LITE
+bool ScreenshotSettings::autoRecognizeText() const {
+    return cache().value(QStringLiteral("screenshot/auto_recognize_text")).toBool();
+}
+
+bool ScreenshotSettings::setAutoRecognizeText(bool enabled) const {
+    return cache().setValue(QStringLiteral("screenshot/auto_recognize_text"), enabled);
+}
+#endif
+
 #if SNOW_SHOT_ENABLE_QR_RECOGNITION
 bool ScreenshotSettings::autoRecognizeQrCode() const {
     return cache().value(QStringLiteral("screenshot/auto_recognize_qr_code")).toBool();
@@ -1798,6 +1808,11 @@ bool ScreenshotShortcutSettings::isReservedShortcutAllowed(
     if (actionId == QStringLiteral("copy_to_clipboard")) {
         return shortcutUsesKey(shortcut, Qt::Key_C) && modifiers.testFlag(Qt::ControlModifier) &&
                !modifiers.testFlag(Qt::AltModifier) && !modifiers.testFlag(Qt::MetaModifier);
+    }
+    if constexpr (app::edition::isLite) {
+        if (shortcutUsesKey(shortcut, Qt::Key_Z) &&
+            modifiers == (Qt::ControlModifier | Qt::ShiftModifier))
+            return actionId == QStringLiteral("redo");
     }
     if (actionId == QStringLiteral("undo")) {
         return shortcutUsesKey(shortcut, Qt::Key_Z) && modifiers.testFlag(Qt::ControlModifier);

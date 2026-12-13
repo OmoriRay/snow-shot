@@ -87,7 +87,11 @@ class Coordinator {
     using Compute =
         std::function<Result(const SnowCanvasSceneItem&, const QList<SnowCanvasBaseImageSource>&,
                              const std::atomic_bool&)>;
+#if SNOW_SHOT_EDITION_LITE
+    explicit Coordinator(std::function<void()> repaint, Compute compute = {});
+#else
     explicit Coordinator(std::function<void()> repaint, Compute compute = reconstruct);
+#endif
     ~Coordinator();
     void setSources(const void* owner, const QList<SnowCanvasBaseImageSource>& sources,
                     bool notify = true);

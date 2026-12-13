@@ -126,7 +126,10 @@ if(SNOW_SHOT_ENABLE_STRICT_COMPILE)
 endif()
 snow_enable_clang_tidy()
 
-if(WIN32 AND (SNOW_SHOT_BUILD_TESTS OR SNOW_SHOT_DISTRIBUTION_CHANNEL STREQUAL "store"))
+if(SNOW_APPS_BUILD_SNOW_SHOT_LITE)
+    include(SnowShotLite)
+    link_libraries(snow_shot_edition_lite)
+elseif(WIN32 AND (SNOW_SHOT_BUILD_TESTS OR SNOW_SHOT_DISTRIBUTION_CHANNEL STREQUAL "store"))
     add_subdirectory(src/platform/windows/explorercommand)
 endif()
 
@@ -148,20 +151,22 @@ target_link_libraries(snow_shot_distribution PUBLIC Qt6::Core)
 # the shared policy header so their macros cannot change unrelated callers' C++ tokens.
 link_libraries(snow_shot_distribution snow_shot_runtime_activity)
 
-add_library(snow_shot_store_lifecycle STATIC
-    include/snow_shot/app/storeupdatelifecycle.h
-    src/app/storeupdatelifecycle.cpp)
-target_include_directories(snow_shot_store_lifecycle PUBLIC include)
-target_link_libraries(snow_shot_store_lifecycle PUBLIC Qt6::Core)
-if(SNOW_SHOT_BUILD_TESTS)
-    add_executable(snow-shot-store-distribution-tests tests/store_distribution_tests.cpp)
-    target_link_libraries(snow-shot-store-distribution-tests PRIVATE snow_shot_store_lifecycle)
-    add_test(NAME snow-shot-store-distribution-tests COMMAND snow-shot-store-distribution-tests)
-    set_tests_properties(snow-shot-store-distribution-tests PROPERTIES LABELS "unit" TIMEOUT 30)
-    add_executable(snow-shot-recording-recovery-tests tests/recording_recovery_tests.cpp)
-    target_link_libraries(snow-shot-recording-recovery-tests PRIVATE Qt6::Core)
-    add_test(NAME snow-shot-recording-recovery-tests COMMAND snow-shot-recording-recovery-tests)
-    set_tests_properties(snow-shot-recording-recovery-tests PROPERTIES LABELS "unit" TIMEOUT 15)
+if(NOT SNOW_APPS_BUILD_SNOW_SHOT_LITE)
+    add_library(snow_shot_store_lifecycle STATIC
+        include/snow_shot/app/storeupdatelifecycle.h
+        src/app/storeupdatelifecycle.cpp)
+    target_include_directories(snow_shot_store_lifecycle PUBLIC include)
+    target_link_libraries(snow_shot_store_lifecycle PUBLIC Qt6::Core)
+    if(SNOW_SHOT_BUILD_TESTS)
+        add_executable(snow-shot-store-distribution-tests tests/store_distribution_tests.cpp)
+        target_link_libraries(snow-shot-store-distribution-tests PRIVATE snow_shot_store_lifecycle)
+        add_test(NAME snow-shot-store-distribution-tests COMMAND snow-shot-store-distribution-tests)
+        set_tests_properties(snow-shot-store-distribution-tests PROPERTIES LABELS "unit" TIMEOUT 30)
+        add_executable(snow-shot-recording-recovery-tests tests/recording_recovery_tests.cpp)
+        target_link_libraries(snow-shot-recording-recovery-tests PRIVATE Qt6::Core)
+        add_test(NAME snow-shot-recording-recovery-tests COMMAND snow-shot-recording-recovery-tests)
+        set_tests_properties(snow-shot-recording-recovery-tests PROPERTIES LABELS "unit" TIMEOUT 15)
+    endif()
 endif()
 
 add_library(snow_shot_canvas_status_readout STATIC
@@ -170,10 +175,13 @@ add_library(snow_shot_canvas_status_readout STATIC
 target_include_directories(snow_shot_canvas_status_readout PUBLIC include)
 target_link_libraries(snow_shot_canvas_status_readout PUBLIC Qt6::Widgets)
 
-add_library(snow_shot_recording_effects_source STATIC
-    src/presentation/recording/recordingeffectssource.cpp
-    src/presentation/recording/recordingeffectssource.h)
-target_link_libraries(snow_shot_recording_effects_source PUBLIC Qt6::Gui snow_recording_effects_c)
+if(NOT SNOW_APPS_BUILD_SNOW_SHOT_LITE)
+    add_library(snow_shot_recording_effects_source STATIC
+        src/presentation/recording/recordingeffectssource.cpp
+        src/presentation/recording/recordingeffectssource.h)
+    target_link_libraries(snow_shot_recording_effects_source PUBLIC Qt6::Gui snow_recording_effects_c)
+endif()
+
 if(APPLE)
     add_library(snow_shot_macos_clipboard STATIC src/platform/macos/imageclipboard.mm)
     target_link_libraries(snow_shot_macos_clipboard PUBLIC Qt6::Gui
@@ -304,7 +312,7 @@ if(NOT TARGET snow_draw_engine_qt_canvas)
     add_subdirectory("${SNOW_SHOT_DRAW_ENGINE_QT_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/snow_draw_engine_qt")
 endif()
 
-if(WIN32)
+if(WIN32 AND NOT SNOW_APPS_BUILD_SNOW_SHOT_LITE)
     snow_resolve_rust_libclang_directory(_snow_shot_libclang_dir)
     set(SNOW_SHOT_LIBCLANG_DIR
         "${_snow_shot_libclang_dir}"
@@ -345,7 +353,7 @@ if(APPLE)
         "-framework ApplicationServices" "-framework CoreFoundation" "-framework CoreGraphics")
 endif()
 
-if(NOT TARGET snow_recording_c)
+if(NOT SNOW_APPS_BUILD_SNOW_SHOT_LITE AND NOT TARGET snow_recording_c)
     snow_add_rust_static_library(snow_recording_c PACKAGE snow-recording-c
         MANIFEST_DIR "${SNOW_SHOT_CAPTURE_CRATES_DIR}" OUTPUT_NAME snow_recording_c
         NO_DEFAULT_FEATURES)
@@ -377,42 +385,12 @@ endif()
 # OpenCV_DIR that would otherwise shadow it.
 set(OpenCV_DIR "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/share/opencv4" CACHE PATH
     "OpenCV package configuration directory" FORCE)
-find_package(OpenCV CONFIG REQUIRED)
+find_package(OpenCV CONFIG REQUIRED COMPONENTS wechat_qrcode objdetect)
 include("${CMAKE_CURRENT_SOURCE_DIR}/../cmake/FetchSnowShotQrModels.cmake")
 snow_shot_fetch_qr_models(SNOW_SHOT_QR_MODELS_DIR)
 find_package(minizip-ng CONFIG REQUIRED)
 include(SnowDiagnostics)
-include("${CMAKE_CURRENT_SOURCE_DIR}/../cmake/SnowOcrToolchain.cmake")
-set(SNOW_SHOT_OCR_PROCESS_FEATURES)
-set(SNOW_SHOT_OCR_PROCESS_ENVIRONMENT)
-if(SNOW_APPS_BUILD_BENCHMARKS)
-    list(APPEND SNOW_SHOT_OCR_PROCESS_FEATURES sizing-validation)
-endif()
-if(WIN32 OR (APPLE AND CMAKE_OSX_ARCHITECTURES STREQUAL "arm64"))
-    list(APPEND SNOW_SHOT_OCR_PROCESS_FEATURES gpu)
-endif()
-
-if(WIN32 OR APPLE)
-    list(APPEND SNOW_SHOT_OCR_PROCESS_FEATURES crash-diagnostics)
-    list(APPEND SNOW_SHOT_OCR_PROCESS_ENVIRONMENT
-        "SNOW_CRASHPAD_LINK_FILE=${CMAKE_CURRENT_BINARY_DIR}/generated/snow-ocr-crash-$<CONFIG>.rsp"
-        "CARGO_PROFILE_RELEASE_DEBUG=2" "CARGO_PROFILE_RELEASE_FAST_DEBUG=2")
-endif()
-if(APPLE)
-    list(APPEND SNOW_SHOT_OCR_PROCESS_ENVIRONMENT
-        "CARGO_PROFILE_RELEASE_SPLIT_DEBUGINFO=packed"
-        "CARGO_PROFILE_RELEASE_FAST_SPLIT_DEBUGINFO=packed")
-endif()
-snow_add_rust_executable(snow_ocr_process
-    PACKAGE snow-ocr-process
-    MANIFEST_DIR "${SNOW_SHOT_CAPTURE_CRATES_DIR}"
-    OUTPUT_NAME snow-ocr-process
-    PERFORMANCE_PROFILE
-    REPRODUCIBLE
-    TOOLCHAIN "${SNOW_SHOT_OCR_TOOLCHAIN}"
-    FEATURES ${SNOW_SHOT_OCR_PROCESS_FEATURES}
-    ENVIRONMENT ${SNOW_SHOT_OCR_PROCESS_ENVIRONMENT}
-)
+include(SnowOcrToolchain)
 
 # The MCP bridge is deliberately a small standalone process.  It only speaks
 # MCP over stdio and connects to an already running Snow Shot instance through
@@ -431,10 +409,6 @@ if(SNOW_SHOT_ENABLE_MCP)
         SIZE_OPTIMIZED
         FEATURES ${_snow_shot_mcp_features}
     )
-endif()
-
-if(WIN32 OR APPLE)
-    add_dependencies(snow_ocr_process_build snow_ocr_diagnostics_bridge)
 endif()
 
 set(SNOW_SHOT_SNOW_IMAGE_DIR
@@ -632,22 +606,24 @@ endif()
 
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 
-# Recording input validation and both MCP catalogs share one reviewed contract.
-# Check at configure time as well as in tests, including builds with MCP disabled.
-set(_snow_mcp_contract_generator
-    "${CMAKE_CURRENT_SOURCE_DIR}/scripts/generate_mcp_capabilities.py")
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
-    "${_snow_mcp_contract_generator}"
-    "${CMAKE_CURRENT_SOURCE_DIR}/mcp-capabilities.source.json"
-    "${CMAKE_CURRENT_SOURCE_DIR}/mcp-capabilities.json"
-    "${CMAKE_CURRENT_SOURCE_DIR}/mcp-capabilities-mini.json"
-    "${CMAKE_CURRENT_SOURCE_DIR}/include/snow_shot/app/mcp/recordingoptioncontracts.h")
-execute_process(
-    COMMAND "${Python3_EXECUTABLE}" "${_snow_mcp_contract_generator}" --check
-    COMMAND_ERROR_IS_FATAL ANY)
-add_custom_target(snow_shot_check_mcp_capabilities
-    COMMAND "${Python3_EXECUTABLE}" "${_snow_mcp_contract_generator}" --check
-    VERBATIM)
+if(NOT SNOW_APPS_BUILD_SNOW_SHOT_LITE)
+    # Recording input validation and both MCP catalogs share one reviewed contract.
+    # Check at configure time as well as in tests, including builds with MCP disabled.
+    set(_snow_mcp_contract_generator
+        "${CMAKE_CURRENT_SOURCE_DIR}/scripts/generate_mcp_capabilities.py")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+        "${_snow_mcp_contract_generator}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/mcp-capabilities.source.json"
+        "${CMAKE_CURRENT_SOURCE_DIR}/mcp-capabilities.json"
+        "${CMAKE_CURRENT_SOURCE_DIR}/mcp-capabilities-mini.json"
+        "${CMAKE_CURRENT_SOURCE_DIR}/include/snow_shot/app/mcp/recordingoptioncontracts.h")
+    execute_process(
+        COMMAND "${Python3_EXECUTABLE}" "${_snow_mcp_contract_generator}" --check
+        COMMAND_ERROR_IS_FATAL ANY)
+    add_custom_target(snow_shot_check_mcp_capabilities
+        COMMAND "${Python3_EXECUTABLE}" "${_snow_mcp_contract_generator}" --check
+        VERBATIM)
+endif()
 
 set(SNOW_SHOT_ICON_MANIFEST
     "${CMAKE_CURRENT_SOURCE_DIR}/resources/icons.manifest.json"
@@ -761,10 +737,14 @@ set(SNOW_SHOT_STORAGE_SOURCES
     src/storage/storagelogging.cpp
     src/storage/storageusagetracker.cpp
 )
+
 # Native sharing/printing and all export hosts share one scheduler and memory-admission budget.
 add_library(snow_shot_export_scheduling STATIC src/presentation/services/screenshotexportcoordinator.cpp)
 target_include_directories(snow_shot_export_scheduling PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
-target_link_libraries(snow_shot_export_scheduling PUBLIC Qt6::Gui snow_shot_image_codec PRIVATE snow_shot_diagnostics)
+target_link_libraries(snow_shot_export_scheduling PUBLIC Qt6::Gui snow_shot_image_codec)
+if(NOT SNOW_APPS_BUILD_SNOW_SHOT_LITE)
+    target_link_libraries(snow_shot_export_scheduling PRIVATE snow_shot_diagnostics)
+endif()
 snow_shot_register_source_capability(export_scheduling
     FULL_TARGET snow_shot_export_scheduling MINI_TARGET snow_shot_export_scheduling_mini)
 snow_shot_source_requires(export_scheduling SOURCES
@@ -820,7 +800,6 @@ target_include_directories(snow_shot_storage PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}
 target_link_libraries(snow_shot_storage PRIVATE snow_draw_engine_c)
 target_link_libraries(snow_shot_storage PUBLIC
     snow_shot_runtime_activity
-    snow_shot_diagnostics
     snow_shot_image_codec
     snow_shot_shortcuts
     MINIZIP::minizip-ng
@@ -828,11 +807,11 @@ target_link_libraries(snow_shot_storage PUBLIC
     Qt6::Gui
 )
 
+if(NOT SNOW_APPS_BUILD_SNOW_SHOT_LITE)
+    target_link_libraries(snow_shot_storage PUBLIC snow_shot_diagnostics)
+endif()
+
 add_library(snow_shot_translation STATIC
-    include/snow_shot/app/accountsessionservice.h
-    src/app/accountsessionservice.cpp
-    include/snow_shot/storage/accountsecretstore.h
-    src/storage/accountsecretstore.cpp
     include/snow_shot/translation/freetranslation.h
     include/snow_shot/translation/translationservice.h
     include/snow_shot/translation/translationlanguages.h
@@ -851,7 +830,14 @@ add_library(snow_shot_translation STATIC
     include/snow_shot/presentation/translationpagecontroller.h
     src/presentation/services/translationpagecontroller.cpp
 )
-if(WIN32)
+if(NOT SNOW_APPS_BUILD_SNOW_SHOT_LITE)
+    target_sources(snow_shot_translation PRIVATE
+        include/snow_shot/app/accountsessionservice.h
+        src/app/accountsessionservice.cpp
+        include/snow_shot/storage/accountsecretstore.h
+        src/storage/accountsecretstore.cpp)
+endif()
+if(WIN32 AND NOT SNOW_APPS_BUILD_SNOW_SHOT_LITE)
     target_link_libraries(snow_shot_translation PRIVATE crypt32)
 elseif(APPLE)
     target_sources(snow_shot_translation PRIVATE src/platform/macos/accountsecretstore.mm)
@@ -882,6 +868,8 @@ target_compile_definitions(snow_shot_translation PRIVATE
     SNOW_SHOT_FREE_TRANSLATION_API_BASE_URL=\"${SNOW_SHOT_FREE_TRANSLATION_API_BASE_URL}\"
 )
 
+# Everything below constructs the Full/Mini application and its product-specific helpers.
+if(NOT SNOW_APPS_BUILD_SNOW_SHOT_LITE)
 add_library(snow_shot_cloud_settings_sync STATIC
     include/snow_shot/app/cloudsettingssyncservice.h
     src/app/cloudsettingslayout_p.h
@@ -889,6 +877,7 @@ add_library(snow_shot_cloud_settings_sync STATIC
 )
 target_include_directories(snow_shot_cloud_settings_sync PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
 target_link_libraries(snow_shot_cloud_settings_sync PUBLIC snow_shot_translation)
+endif()
 
 add_library(snow_shot_window_shortcuts STATIC
     include/snow_shot/presentation/mousereleaseactioncontroller.h
@@ -1258,12 +1247,17 @@ if(SNOW_SHOT_BUILD_TESTS)
     set_tests_properties(snow-shot-application-restart-tests PROPERTIES LABELS "unit" TIMEOUT 60
         ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
 endif()
+if(SNOW_APPS_BUILD_SNOW_SHOT_LITE)
+    set(_snow_log_target snow_shot_logging)
+else()
+    set(_snow_log_target snow_shot_diagnostics)
+endif()
 add_library(snow_shot_permissions STATIC
     include/snow_shot/presentation/apppermissionservice.h
     src/presentation/services/apppermissionservice.cpp)
 target_include_directories(snow_shot_permissions PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
 target_link_libraries(snow_shot_permissions PUBLIC Qt6::Widgets snow_shot_shortcuts
-    PRIVATE snow_shot_diagnostics)
+    PRIVATE ${_snow_log_target})
 if(APPLE)
     target_sources(snow_shot_permissions PRIVATE src/platform/macos/apppermissionbackend.mm)
     target_link_libraries(snow_shot_permissions PRIVATE
@@ -1279,6 +1273,9 @@ add_library(snow_shot_cloud_upload STATIC
 target_include_directories(snow_shot_cloud_upload PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
 target_link_libraries(snow_shot_cloud_upload PUBLIC snow_shot_storage Qt6::Network Qt6::Concurrent)
 
+if(SNOW_APPS_BUILD_SNOW_SHOT_LITE)
+    list(FILTER SNOW_SHOT_SETTINGS_SOURCES EXCLUDE REGEX "/(accountpagewidget|screenrecording[^/]*)[.]")
+endif()
 add_library(snow_shot_settings STATIC ${SNOW_SHOT_SETTINGS_SOURCES}
     include/snow_shot/presentation/permissionguidecontroller.h
     include/snow_shot/presentation/components/permissionguidewidget.h
@@ -1291,7 +1288,7 @@ target_sources(snow_shot_settings PRIVATE
     include/snow_shot/presentation/components/clouduploadsettingswidget.h
     src/presentation/components/clouduploadsettingswidget.cpp)
 target_link_libraries(snow_shot_settings PUBLIC snow_shot_permissions snow_shot_login_item
-    snow_shot_store_lifecycle)
+    $<$<NOT:$<BOOL:${SNOW_APPS_BUILD_SNOW_SHOT_LITE}>>:snow_shot_store_lifecycle>)
 qt_add_resources(snow_shot_settings "snow_shot_about_assets"
     PREFIX "/snow_shot/about"
     BASE "resources/about"
@@ -1365,6 +1362,7 @@ if(WIN32)
     target_link_libraries(snow_shot_settings PUBLIC advapi32 bcrypt dwmapi ntdll user32)
 endif()
 
+if(NOT SNOW_APPS_BUILD_SNOW_SHOT_LITE)
 add_library(snow_shot_collage_core STATIC
     include/snow_shot/presentation/collagedocument.h
     src/presentation/collage/collagedocument.cpp
@@ -1825,6 +1823,8 @@ if(SNOW_APPS_BUILD_BENCHMARKS)
     endif()
 endif()
 
+endif()
+
 set(PROJECT_HEADERS
     include/snow_shot/app/mcp/mcpstartuperror.h
     include/snow_shot/app/mcp/screenshotmcpsession.h
@@ -1990,7 +1990,7 @@ snow_shot_source_requires(airdrop SOURCES
     src/presentation/pinned/screenshotpinnedlive.cpp
     src/presentation/pinned/screenshotpinnedwindow.cpp)
 target_include_directories(snow_shot_airdrop PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
-target_link_libraries(snow_shot_airdrop PUBLIC Qt6::Widgets PRIVATE snow_shot_diagnostics)
+target_link_libraries(snow_shot_airdrop PUBLIC Qt6::Widgets PRIVATE ${_snow_log_target})
 if(APPLE)
     target_sources(snow_shot_airdrop PRIVATE src/platform/macos/nativeairdrop.mm)
     target_compile_options(snow_shot_airdrop PRIVATE $<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>)
@@ -2008,7 +2008,7 @@ snow_shot_source_requires(print SOURCES
     src/presentation/pinned/screenshotpinnedwindow.cpp
     src/presentation/imageediting/imageeditingexportcontroller.cpp)
 target_include_directories(snow_shot_print PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
-target_link_libraries(snow_shot_print PUBLIC Qt6::Widgets PRIVATE snow_shot_diagnostics)
+target_link_libraries(snow_shot_print PUBLIC Qt6::Widgets PRIVATE ${_snow_log_target})
 if(WIN32)
     target_sources(snow_shot_print PRIVATE src/platform/windows/nativeprint.cpp
         src/platform/windows/nativeprintdocument.cpp)
@@ -2290,10 +2290,16 @@ set(PROJECT_SOURCES
     ${TS_FILES}
 )
 
+if(SNOW_APPS_BUILD_SNOW_SHOT_LITE)
+    snow_shot_add_lite()
+    return()
+endif()
+
 qt_add_executable(snow_shot
     MANUAL_FINALIZATION
     ${PROJECT_SOURCES}
 )
+target_sources(snow_shot PRIVATE src/presentation/ocr/qrdecoder.cpp)
 snow_shot_link_macos_window_platform(snow_shot)
 if(WIN32 AND SNOW_SHOT_DISTRIBUTION_CHANNEL STREQUAL "store")
     add_dependencies(snow_shot snow_shot_explorer_command)
@@ -2603,7 +2609,7 @@ if(SNOW_SHOT_BUILD_TESTS)
     endif()
 
     add_executable(snow-shot-diagnostics-tests tests/diagnostics_tests.cpp)
-    target_link_libraries(snow-shot-diagnostics-tests PRIVATE snow_shot_diagnostics)
+    target_link_libraries(snow-shot-diagnostics-tests PRIVATE ${_snow_log_target})
     if(WIN32)
         target_include_directories(snow-shot-diagnostics-tests PRIVATE
             "${SNOW_SHOT_CAPTURE_CRATES_DIR}/crates/snow-capture-c/include")
@@ -10302,6 +10308,7 @@ if(SNOW_SHOT_BUILD_TESTS)
         tests/screenshot_qr_recognition_service_tests.cpp
         include/snow_shot/presentation/screenshotqrrecognitionservice.h
         src/presentation/ocr/screenshotqrrecognitionservice.cpp
+        src/presentation/ocr/qrdecoder.cpp
     )
     target_include_directories(snow-shot-qr-recognition-service-tests PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/include"
@@ -11843,23 +11850,7 @@ foreach(_ocr_process_host_target IN ITEMS snow_shot snow-shot-ocr-recognition-se
             COMMENT "Staging standalone OCR process for ${_ocr_process_host_target}"
             VERBATIM
         )
-        # Packaged installers ship the verified OCR payload (or, for the online
-        # variant, its trusted manifest) next to the executable. Development
-        # builds must stage the same payload explicitly, otherwise the managed
-        # asset pipeline finds no manifest and rejects every OCR request with
-        # "Text recognition components could not be prepared".
-        if(WIN32 AND EXISTS "${SNOW_SHOT_OCR_ASSET_MANIFEST}")
-            add_custom_command(TARGET ${_ocr_process_host_target} POST_BUILD
-                COMMAND "${CMAKE_COMMAND}"
-                    -D "SNOW_OCR_ASSET_MANIFEST=${SNOW_SHOT_OCR_ASSET_MANIFEST}"
-                    -D "SNOW_OCR_PLATFORM=${SNOW_WINDOWS_PLATFORM}"
-                    -D "SNOW_OCR_ARTIFACTS_DIR=${_snow_ocr_artifacts_directory}"
-                    -D "SNOW_OCR_DESTINATION=$<TARGET_FILE_DIR:${_ocr_process_host_target}>/assets/ocr"
-                    -P "${CMAKE_CURRENT_SOURCE_DIR}/../cmake/StageSnowShotOcrAssets.cmake"
-                COMMENT "Staging verified OCR assets for ${_ocr_process_host_target}"
-                VERBATIM
-            )
-        endif()
+        snow_shot_stage_ocr_assets(${_ocr_process_host_target})
     endif()
 endforeach()
 unset(_ocr_process_host_target)
@@ -11870,6 +11861,7 @@ if(SNOW_SHOT_BUILD_BENCHMARKS)
         src/presentation/ocr/screenshotqrcontroller.cpp
         include/snow_shot/presentation/screenshotqrcontroller.h
         src/presentation/ocr/screenshotqrrecognitionservice.cpp
+        src/presentation/ocr/qrdecoder.cpp
         include/snow_shot/presentation/screenshotqrrecognitionservice.h
         src/presentation/components/icons/snowshoticons.cpp)
     target_include_directories(snow-shot-qr-performance-benchmark PRIVATE include)
@@ -11886,18 +11878,7 @@ endif()
 foreach(_qr_host_target IN ITEMS snow_shot snow-shot-qr-recognition-service-tests
         snow-shot-qr-performance-benchmark)
     if(TARGET ${_qr_host_target})
-        add_custom_command(TARGET ${_qr_host_target} POST_BUILD
-            COMMAND "${CMAKE_COMMAND}" -E make_directory
-                "$<TARGET_FILE_DIR:${_qr_host_target}>/assets/qrcode"
-            COMMAND "${CMAKE_COMMAND}" -E copy_if_different
-                "${SNOW_SHOT_QR_MODELS_DIR}/detect.prototxt"
-                "${SNOW_SHOT_QR_MODELS_DIR}/detect.caffemodel"
-                "${SNOW_SHOT_QR_MODELS_DIR}/sr.prototxt"
-                "${SNOW_SHOT_QR_MODELS_DIR}/sr.caffemodel"
-                "$<TARGET_FILE_DIR:${_qr_host_target}>/assets/qrcode"
-            COMMENT "Staging WeChat QR models for ${_qr_host_target}"
-            VERBATIM
-        )
+        snow_shot_stage_qr_models(${_qr_host_target})
     endif()
 endforeach()
 unset(_qr_host_target)

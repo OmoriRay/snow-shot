@@ -7,7 +7,6 @@
 #include <opencv2/imgproc.hpp>
 
 #include <QPainter>
-#include <QPainterPathStroker>
 #include <QTransform>
 
 #include <algorithm>
@@ -631,31 +630,6 @@ LevelResult fillLevel(const cv::Mat3f& source, const cv::Mat1b& hole, const cv::
 }
 
 } // namespace
-
-QPainterPath path(const SnowCanvasSceneItem& item) {
-    QPainterPath result;
-    if (item.is_free_draw != 0) {
-        if (!item.arrow_points || item.arrow_point_count == 0)
-            return result;
-        result.moveTo(item.arrow_points[0].x, item.arrow_points[0].y);
-        for (std::uint32_t i = 1; i < item.arrow_point_count; ++i)
-            result.lineTo(item.arrow_points[i].x, item.arrow_points[i].y);
-        QPainterPathStroker stroker;
-        stroker.setWidth(item.stroke_width);
-        stroker.setCapStyle(Qt::RoundCap);
-        stroker.setJoinStyle(Qt::RoundJoin);
-        QPainterPath stroke = stroker.createStroke(result);
-        if (stroke.isEmpty())
-            stroke.addEllipse(QPointF(item.arrow_points[0].x, item.arrow_points[0].y),
-                              item.stroke_width / 2, item.stroke_width / 2);
-        return stroke;
-    }
-    result.addRect(-item.width / 2, -item.height / 2, item.width, item.height);
-    QTransform transform;
-    transform.translate(item.center_x, item.center_y);
-    transform.rotateRadians(item.rotation);
-    return transform.map(result);
-}
 
 static Result reconstructWithCancellation(const SnowCanvasSceneItem& item,
                                           const QList<SnowCanvasBaseImageSource>& sources,

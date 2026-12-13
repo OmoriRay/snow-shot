@@ -4,9 +4,26 @@
 #include "snow_shot/app/edition.h"
 
 #include <QString>
+#include <QStringList>
+#include <QVector>
 
 namespace snow_shot::app {
+[[nodiscard]] inline QVector<QStringList> liteDrawingPositions() {
+    return {{QStringLiteral("shape")}, {QStringLiteral("arrow")}, {QStringLiteral("free-draw")},
+            {QStringLiteral("highlighter")}, {QStringLiteral("text")}, {QStringLiteral("serial-number")},
+            {QStringLiteral("filter")}, {QStringLiteral("separator")}, {QStringLiteral("undo")},
+            {QStringLiteral("redo")}};
+}
+
 [[nodiscard]] inline bool editionActionToolAvailable(const QString& id) {
+    if constexpr (edition::isLite) {
+        return id == u"undo" || id == u"redo" || id == u"move" ||
+               id == u"barcode-recognition" || id == u"pin-to-screen" ||
+               id == u"text-recognition" || id == u"text-translation" ||
+               id == u"scrolling-screenshot" || id == u"save-as-file" || id == u"copy" ||
+               id == u"cancel" || id == u"confirm" || id == u"separator" ||
+               id == u"confirm-separator";
+    }
     if (id == QStringLiteral("pin-window-to-screen")) {
 #if defined(Q_OS_WIN) || defined(Q_OS_MACOS)
         return true;

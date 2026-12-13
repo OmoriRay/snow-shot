@@ -41,3 +41,18 @@ function(snow_shot_fetch_qr_models out_var)
 
     set(${out_var} "${_destination}" PARENT_SCOPE)
 endfunction()
+
+function(snow_shot_stage_qr_models target)
+    add_custom_command(TARGET ${target} POST_BUILD
+        COMMAND "${CMAKE_COMMAND}" -E make_directory
+            "$<TARGET_FILE_DIR:${target}>/assets/qrcode"
+        COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+            "${SNOW_SHOT_QR_MODELS_DIR}/detect.prototxt"
+            "${SNOW_SHOT_QR_MODELS_DIR}/detect.caffemodel"
+            "${SNOW_SHOT_QR_MODELS_DIR}/sr.prototxt"
+            "${SNOW_SHOT_QR_MODELS_DIR}/sr.caffemodel"
+            "$<TARGET_FILE_DIR:${target}>/assets/qrcode"
+        COMMENT "Staging WeChat QR models for ${target}"
+        VERBATIM
+    )
+endfunction()

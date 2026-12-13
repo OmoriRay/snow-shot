@@ -1894,6 +1894,10 @@
             <translation>啟用非移動工具時，允許從選取範圍邊緣調整大小</translation>
         </message>
         <message>
+            <source>Allow undo and redo in pinned images</source>
+            <translation>允許在貼圖中復原和重做</translation>
+        </message>
+        <message>
             <source>Always</source>
             <translation>一律</translation>
         </message>
@@ -2068,6 +2072,10 @@
         <message>
             <source>Auto-recognize QR code</source>
             <translation>自動辨識 QR 碼</translation>
+        </message>
+        <message>
+            <source>Auto-recognize text after selection</source>
+            <translation>確認選取範圍後自動辨識文字</translation>
         </message>
         <message>
             <source>Auto-save</source>
@@ -2314,6 +2322,10 @@
             <translation>子元素</translation>
         </message>
         <message>
+            <source>Choose a translation service</source>
+            <translation>選擇翻譯服務</translation>
+        </message>
+        <message>
             <source>Choose actions that use their usual screenshot workflow</source>
             <translation>選擇仍依一般截圖流程執行的動作</translation>
         </message>
@@ -2384,6 +2396,10 @@
         <message>
             <source>Choose the compression effort used for image output and history results</source>
             <translation>選擇影像輸出和歷史記錄結果影像的壓縮等級</translation>
+        </message>
+        <message>
+            <source>Choose the compression level for saved images</source>
+            <translation>選擇儲存圖片時的壓縮等級</translation>
         </message>
         <message>
             <source>Choose the default font for newly pinned text</source>
@@ -3328,6 +3344,10 @@
         <message>
             <source>General</source>
             <translation>一般</translation>
+        </message>
+        <message>
+            <source>General &amp; Auto-start</source>
+            <translation>一般與開機自動啟動</translation>
         </message>
         <message>
             <source>General system integration settings</source>
@@ -4358,6 +4378,10 @@
             <translation>快速修改選取範圍</translation>
         </message>
         <message>
+            <source>Quit</source>
+            <translation>結束</translation>
+        </message>
+        <message>
             <source>Rapidly drag a pinned window back and forth to show hidden pinned windows in the current group, or hide the other pinned windows when none are hidden</source>
             <translation>快速來回拖曳固定到螢幕的視窗，以顯示目前群組中已隱藏的固定到螢幕視窗；如果沒有隱藏的視窗，則隱藏其他固定到螢幕視窗</translation>
         </message>
@@ -4802,6 +4826,10 @@
             <translation>截圖</translation>
         </message>
         <message>
+            <source>Screenshot &amp; Save</source>
+            <translation>螢幕擷取與儲存</translation>
+        </message>
+        <message>
             <source>Screenshot API</source>
             <translation>截圖 API</translation>
         </message>
@@ -4868,6 +4896,10 @@
         <message>
             <source>Screenshots</source>
             <translation>截圖</translation>
+        </message>
+        <message>
+            <source>Scrolling Capture</source>
+            <translation>捲動截圖</translation>
         </message>
         <message>
             <source>Scrolling screenshot</source>
@@ -5134,6 +5166,10 @@
             <translation>截圖工具與游標移動的快速鍵</translation>
         </message>
         <message>
+            <source>Shortcuts</source>
+            <translation>快速鍵</translation>
+        </message>
+        <message>
             <source>Show a button in the text recognition toolbar that sends recognized text to the translation page</source>
             <translation>在文字辨識工具列中顯示一個按鈕，將辨識出的文字傳送到翻譯頁面</translation>
         </message>
@@ -5176,6 +5212,10 @@
         <message>
             <source>Show original image preview</source>
             <translation>顯示原圖預覽</translation>
+        </message>
+        <message>
+            <source>Show recognized text without copying it or closing the screenshot</source>
+            <translation>顯示辨識結果，不自動複製或結束螢幕擷取</translation>
         </message>
         <message>
             <source>Show recording status prompts</source>
@@ -5504,6 +5544,10 @@
         <message>
             <source>Text</source>
             <translation>文字</translation>
+        </message>
+        <message>
+            <source>Text Recognition (OCR)</source>
+            <translation>文字辨識 (OCR)</translation>
         </message>
         <message>
             <source>Text background</source>

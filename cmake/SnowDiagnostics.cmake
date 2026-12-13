@@ -1,3 +1,7 @@
+if(SNOW_APPS_BUILD_SNOW_SHOT_LITE)
+    return()
+endif()
+
 set(SNOW_DIAGNOSTICS_NATIVE_DIR "${SNOW_SHOT_CAPTURE_CRATES_DIR}/crates/snow-ocr-process/native")
 if(WIN32 OR APPLE)
     find_package(crashpad CONFIG REQUIRED)

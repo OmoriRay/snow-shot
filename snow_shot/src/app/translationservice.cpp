@@ -1,3 +1,4 @@
+#include "snow_shot/app/edition.h"
 #include "snow_shot/translation/translationservice.h"
 #include "snow_shot/translation/fasttranslation.h"
 #include "snow_shot/translation/freetranslation.h"
@@ -145,7 +146,7 @@ TranslationService::TranslationService(SnowShotApiClient& client,
         emit unavailable();
     });
     syncPreferences(ChangeReason::Catalog);
-    publishModels(false);
+    publishModels(app::edition::isLite);
 }
 
 TranslationService::~TranslationService() {
@@ -231,11 +232,13 @@ void TranslationService::publishModels(bool resolveSelection) {
     if (m_client == nullptr)
         return;
     m_models = m_client->cachedChatModels();
-    m_models.removeIf([](const auto& model) {
+    m_models.removeIf([this](const auto& model) {
+        if constexpr (app::edition::isLite)
+            return !m_client->isTextTranslation(model.id);
         return model.id == freeTranslationId || model.id == fastTranslationId;
     });
     m_models.prepend({freeTranslationId, tr("Free translation"), false, freeTranslationId, false});
-    if (m_fastAvailable)
+    if (!app::edition::isLite && m_fastAvailable)
         m_models.insert(
             1, {fastTranslationId, tr("Fast Translation"), false, fastTranslationId, false});
     // Select renders a header for each contiguous group. Keep custom and server general
@@ -248,7 +251,8 @@ void TranslationService::publishModels(bool resolveSelection) {
     // A catalog can change inside a settings write, before the preference cache is synchronized.
     const QString selectedModel =
         m_settings != nullptr ? m_settings->value(modelKey).toString() : m_preferences.modelId;
-    const int index = translationModelIndex(m_models, selectedModel);
+    const int index = translationModelIndex(m_models, app::edition::isLite && selectedModel == fastTranslationId
+                                                          ? freeTranslationId : selectedModel);
     const bool unresolvedLegacy =
         snowShotLegacyAiModelId(selectedModel) &&
         snowShotResolvedBuiltInModelId(m_models, selectedModel) == selectedModel &&
@@ -262,7 +266,7 @@ void TranslationService::publishModels(bool resolveSelection) {
                               (m_models.at(index).id == freeTranslationId ||
                                m_client->isCustomModel(m_models.at(index).id) ||
                                m_client->isTextTranslation(m_models.at(index).id));
-    if (!unresolvedLegacy && (resolveSelection || missingCustom || localDefault) &&
+    if ((app::edition::isLite || !unresolvedLegacy) && (resolveSelection || missingCustom || localDefault) &&
         (index >= 0 || missingCustom)) {
         const QString resolved = index >= 0 ? m_models.at(index).id : QString();
         if (resolved != selectedModel && m_settings != nullptr) {
@@ -277,6 +281,11 @@ void TranslationService::publishModels(bool resolveSelection) {
 void TranslationService::refreshModels(bool force) {
     if (m_client == nullptr)
         return;
+    if constexpr (app::edition::isLite) {
+        m_catalogAttempted = true;
+        publishModels(true);
+        return;
+    }
     const bool refreshChat = m_modelsToken == 0;
     if (refreshChat) {
         m_catalogAttempted = true;
@@ -299,7 +308,7 @@ void TranslationService::refreshModels(bool force) {
 }
 
 bool TranslationService::refreshFastCatalog(bool force) {
-    if (!m_client || m_fastCatalogToken != 0 || (m_fastCatalogConfirmed && !force))
+    if (app::edition::isLite || !m_client || m_fastCatalogToken != 0 || (m_fastCatalogConfirmed && !force))
         return false;
     m_fastCatalogAttempted = true;
     m_fastCatalogToken =

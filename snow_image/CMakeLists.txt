@@ -37,8 +37,8 @@ option(SNOW_IMAGE_LINK_JPEG_DEPENDENCIES
     "Link JPEG dependencies into the static Snow Image target."
     ON
 )
-set(SNOW_IMAGE_PROFILE "full" CACHE STRING "Codec profile: full or redistributable.")
-set_property(CACHE SNOW_IMAGE_PROFILE PROPERTY STRINGS full redistributable)
+set(SNOW_IMAGE_PROFILE "full" CACHE STRING "Codec profile: full, lite or redistributable.")
+set_property(CACHE SNOW_IMAGE_PROFILE PROPERTY STRINGS full lite redistributable)
 set(SNOW_IMAGE_DEFAULT_LINKAGE "static" CACHE STRING "Default snow_image target linkage.")
 set_property(CACHE SNOW_IMAGE_DEFAULT_LINKAGE PROPERTY STRINGS static shared)
 
@@ -52,8 +52,9 @@ if(NOT SNOW_IMAGE_BUILD_STATIC AND NOT SNOW_IMAGE_BUILD_SHARED)
     message(FATAL_ERROR "At least one of SNOW_IMAGE_BUILD_STATIC or SNOW_IMAGE_BUILD_SHARED must be ON.")
 endif()
 if(NOT SNOW_IMAGE_PROFILE STREQUAL "full" AND
+   NOT SNOW_IMAGE_PROFILE STREQUAL "lite" AND
    NOT SNOW_IMAGE_PROFILE STREQUAL "redistributable")
-    message(FATAL_ERROR "SNOW_IMAGE_PROFILE must be full or redistributable.")
+    message(FATAL_ERROR "SNOW_IMAGE_PROFILE must be full, lite or redistributable.")
 endif()
 
 set(SNOW_IMAGE_PUBLIC_HEADERS

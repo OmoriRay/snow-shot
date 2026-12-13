@@ -2,7 +2,9 @@
 #include "snow_shot/platform/applicationqos.h"
 #include "snow_shot/diagnostics/diagnostics.h"
 #include "snow_shot/runtime/runtimeactivitytracker.h"
+#if SNOW_SHOT_ENABLE_CRASHPAD
 #include "diagnosticsbridge.h"
+#endif
 #include "snow_shot/platform/minizippath.h"
 
 #include <QCoreApplication>
@@ -259,6 +261,7 @@ QString severity(QtMsgType type) {
     return QStringLiteral("INFO");
 }
 
+#if SNOW_SHOT_ENABLE_CRASHPAD
 [[noreturn]] void qtFatal(const char* event, const QMessageLogContext& context) noexcept {
     // The Qt message may include user data. Preserve the call site without entering the logger.
     const char* basename = context.file;
@@ -306,13 +309,20 @@ void installExceptionFallback() {
         previousExceptionFilter.store(previous);
 }
 #endif
+#endif
 
 void messageHandler(QtMsgType type, const QMessageLogContext& context, const QString& message) {
+#if SNOW_SHOT_ENABLE_CRASHPAD
     if (type == QtFatalMsg)
         qtFatal("qt.fatal", context);
+#endif
     if (insideHandler) {
         constexpr char failure[] = "{\"level\":\"ERROR\",\"event\":\"logger.reentrant\"}\n";
+#if SNOW_SHOT_ENABLE_CRASHPAD
         snow_diag_emergency(failure, sizeof(failure) - 1);
+#else
+        std::fputs(failure, stderr);
+#endif
         return;
     }
     insideHandler = true;
@@ -485,6 +495,7 @@ struct DiagnosticsStartup::Data {
     std::shared_ptr<CrashCollector> collector;
     bool earlyHandler = false;
 
+#if SNOW_SHOT_ENABLE_CRASHPAD
     void rotateEmergency(const QDate& date) {
         if (!options.installMessageHandler || emergencyDate == date)
             return;
@@ -502,6 +513,7 @@ struct DiagnosticsStartup::Data {
         emergencyPath = path;
         emergencyDate = date;
     }
+#endif
 };
 
 struct DiagnosticsService::Impl : DiagnosticsStartup::Data {
@@ -922,7 +934,9 @@ struct DiagnosticsService::Impl : DiagnosticsStartup::Data {
                                                 : output.write(task.record) == task.record.size();
         if (!success) {
             writeFailed = true;
+#if SNOW_SHOT_ENABLE_CRASHPAD
             snow_diag_emergency(task.record.constData(), static_cast<size_t>(task.record.size()));
+#endif
             fail(QString::fromUtf8(QT_TRANSLATE_NOOP(
                 "DiagnosticsService", "Writing the log file failed. Check available disk space")));
             std::lock_guard<std::mutex> lock(stateMutex);
@@ -1106,6 +1120,7 @@ struct DiagnosticsService::Impl : DiagnosticsStartup::Data {
                 }
             }
 #endif
+#if SNOW_SHOT_ENABLE_CRASHPAD
             auto reportCollector = collector;
             if (!reportCollector || database != captureDatabase) {
                 const bool safeDatabase = safePath(database);
@@ -1161,6 +1176,7 @@ struct DiagnosticsService::Impl : DiagnosticsStartup::Data {
                 if (scan)
                     scan->add(listing.status);
             }
+#endif
         }
         return result;
     }
@@ -1181,7 +1197,9 @@ struct DiagnosticsService::Impl : DiagnosticsStartup::Data {
             output.close();
             outputLock.reset();
         }
+#if SNOW_SHOT_ENABLE_CRASHPAD
         rotateEmergency(options.clock().date());
+#endif
         QLockFile maintenanceLock(
             QDir(state.directory).filePath(QStringLiteral("maintenance.lock")));
         maintenanceLock.setStaleLockTime(0);
@@ -1929,6 +1947,7 @@ DiagnosticsStartup::DiagnosticsStartup(DiagnosticsOptions options)
                      QByteArray::number(QCoreApplication::applicationPid()) + '\n');
         marker.close();
     }
+#if SNOW_SHOT_ENABLE_CRASHPAD
     if (impl.options.installMessageHandler)
         snow_diag_prepare(impl.state.sessionId.toUtf8().constData(),
                           impl.options.version.toUtf8().constData(),
@@ -1967,13 +1986,18 @@ DiagnosticsStartup::DiagnosticsStartup(DiagnosticsOptions options)
         impl.collectorError = error;
         impl.pipe = impl.collector->pipeName();
     }
+#endif
 #ifdef Q_OS_WIN
     impl.checkpointPath =
         QDir(impl.state.directory)
             .filePath(QStringLiteral("session-%1.state").arg(impl.state.sessionId));
     static std::atomic<qint64> nextSessionOrdinal{0};
+#if SNOW_SHOT_ENABLE_CRASHPAD
     const auto registeredRun =
         impl.options.crashCollector ? QString() : QString::fromLatin1(snow_diag_run_id());
+#else
+    const QString registeredRun;
+#endif
     impl.checkpoint = {
         {QStringLiteral("run_id"), registeredRun.isEmpty() ? impl.state.sessionId : registeredRun},
         {QStringLiteral("session_ordinal"), ++nextSessionOrdinal},
@@ -1984,12 +2008,17 @@ DiagnosticsStartup::DiagnosticsStartup(DiagnosticsOptions options)
     if (processStart.isValid())
         impl.checkpoint.insert(QStringLiteral("process_started"),
                                processStart.toString(Qt::ISODateWithMs));
+#if SNOW_SHOT_ENABLE_CRASHPAD
     if (impl.options.installMessageHandler)
         installExceptionFallback();
+#endif
 #elif defined(Q_OS_MACOS)
+#if SNOW_SHOT_ENABLE_CRASHPAD
     if (impl.options.installMessageHandler)
         snow_diag_install_signal_logging(impl.state.crashCaptureAvailable);
 #endif
+#endif
+#if SNOW_SHOT_ENABLE_CRASHPAD
     // Completed reports remain readable even when a recovery/export session does
     // not install native crash capture. Legacy databases under log roots stay readable too.
     if (!impl.options.crashCaptureDirectory.isEmpty()) {
@@ -1999,6 +2028,7 @@ DiagnosticsStartup::DiagnosticsStartup(DiagnosticsOptions options)
         if (!impl.roots.contains(database, Qt::CaseInsensitive))
             impl.roots.append(database);
     }
+#endif
     if (impl.options.installMessageHandler && !QCoreApplication::instance()) {
         std::lock_guard lock(handlerMutex);
         consoleOutput = impl.options.mirrorToConsole;
@@ -2020,8 +2050,10 @@ DiagnosticsStartup::~DiagnosticsStartup() {
 #ifdef Q_OS_WIN
     m_data->completeCheckpoint();
 #endif
+#if SNOW_SHOT_ENABLE_CRASHPAD
     if (m_data->options.installMessageHandler)
         snow_diag_shutdown();
+#endif
     QFile::remove(m_data->markerPath);
 }
 
@@ -2118,8 +2150,10 @@ void DiagnosticsService::shutdown() {
         impl.running = false;
     }
     impl.sessionLock.reset();
+#if SNOW_SHOT_ENABLE_CRASHPAD
     if (impl.ownsHandler)
         snow_diag_shutdown();
+#endif
     impl.emergencyLock.reset();
     impl.collector.reset();
 }
@@ -2159,8 +2193,10 @@ void DiagnosticsService::record(QtMsgType level, const QString& category, const 
                                 const QString& message, const QJsonObject& fields,
                                 const QMessageLogContext& context) noexcept {
     try {
+#if SNOW_SHOT_ENABLE_CRASHPAD
         if (level == QtFatalMsg)
             qtFatal("logger.fatal", context);
+#endif
         if (insideRecord)
             return;
         insideRecord = true;
@@ -2176,7 +2212,9 @@ void DiagnosticsService::record(QtMsgType level, const QString& category, const 
             return;
         const QDateTime now = impl.options.clock();
         QByteArray bytes = impl.encode(level, category, event, message, fields, context, now);
+#if SNOW_SHOT_ENABLE_CRASHPAD
         snow_diag_breadcrumb(bytes.constData(), static_cast<size_t>(bytes.size()));
+#endif
         const auto full = [&] {
             return impl.queuedBytes + bytes.size() > impl.options.queueBytes ||
                    impl.queuedRecords >= impl.options.queueRecords;
@@ -2209,7 +2247,11 @@ void DiagnosticsService::record(QtMsgType level, const QString& category, const 
         impl.wake.notify_one();
     } catch (...) {
         constexpr char failure[] = "{\"level\":\"ERROR\",\"event\":\"logger.failure\"}\n";
+#if SNOW_SHOT_ENABLE_CRASHPAD
         snow_diag_emergency(failure, sizeof(failure) - 1);
+#else
+        std::fputs(failure, stderr);
+#endif
     }
 }
 

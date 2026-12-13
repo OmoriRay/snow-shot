@@ -58,6 +58,7 @@ function Get-SnowWindowsTarget {
         $presetArchitecture = if ($Preset -match '^snow-shot-msvc-arm64-(debug|performance|release|fast)$') {
             "arm64"
         } elseif ($Preset -in @("windows-msvc-debug", "windows-msvc-performance",
+                "snow-shot-lite-msvc-debug", "snow-shot-lite-msvc-release",
                 "windows-clang-portability", "snow-shot-msvc-release", "snow-shot-msvc-fast", "snow-shot-msvc-store-release")) {
             "x64"
         } else { throw "Unsupported Windows preset: $Preset" }
@@ -70,11 +71,13 @@ function Get-SnowWindowsTarget {
             else { "snow-shot-msvc-release" }
     }
     $configuration = if ($Preset -match '(debug|portability)$') { "Debug" } else { "Release" }
-    $static = $Preset -match '(release|fast)$'
+    $lite = $Preset -like 'snow-shot-lite-*'
+    $static = -not $lite -and $Preset -match '(release|fast)$'
     $variant = if ($static) { "static" } else { "dynamic" }
     $hostArchitecture = Get-SnowWindowsHostArchitecture
     $installedRoot = Join-Path $script:SnowRepoRoot ".tools/vcpkg/installed"
     if ($Architecture -eq "arm64") { $installedRoot = Join-Path $installedRoot "arm64" }
+    if ($lite) { $installedRoot = Join-Path $installedRoot "lite" }
     $installedRoot = Join-Path $installedRoot $variant
     return [pscustomobject]@{
         Architecture = $Architecture
@@ -94,6 +97,7 @@ function Get-SnowWindowsTarget {
         DistributionChannel = if ($Preset -match '-store-release$') { 'store' } else { 'standalone' }
         Configuration = $configuration
         IsStatic = [bool]$static
+        IsLite = $lite
         GeneratorPlatform = if ($Architecture -eq "arm64") { "ARM64" } else { "x64" }
         Toolset = (@($(if ($Architecture -eq "x64") { "host=x64" }),
             $(if ($env:VCToolsVersion) { "version=$($env:VCToolsVersion.TrimEnd('\', '/'))" })) |
@@ -450,7 +454,7 @@ function Resolve-SnowQtDir {
                         ForEach-Object { Join-Path $_.FullName "lib\cmake\Qt6" }
                 }
         }
-        $candidates = @($explicitCandidates + $discoveredCandidates) | Select-Object -Unique
+        $candidates = @($explicitCandidates) + @($discoveredCandidates) | Select-Object -Unique
     }
 
     $target = if ($Preset) { Get-SnowWindowsTarget -Preset $Preset } else { $null }
@@ -471,7 +475,19 @@ function Resolve-SnowQtDir {
             $configurationTargets = Join-Path $resolved (
                 "..\Qt6Core\Qt6CoreTargets-{0}.cmake" -f $requiredConfiguration.ToLowerInvariant()
             )
+            # The shared MSVC kit exports Qt6Core.lib/Qt6Core.dll as RelWithDebInfo.
+            if ($target.IsLite -and $requiredConfiguration -eq 'Release' -and
+                -not (Test-Path -LiteralPath $configurationTargets -PathType Leaf)) {
+                $configurationTargets = Join-Path $resolved '../Qt6Core/Qt6CoreTargets-relwithdebinfo.cmake'
+            }
             if (-not (Test-Path -LiteralPath $configurationTargets -PathType Leaf)) { continue }
+        }
+        if ($target -and $target.IsLite) {
+            $coreDll = if ($requiredConfiguration -eq 'Debug') { 'Qt6Cored.dll' } else { 'Qt6Core.dll' }
+            $coreLib = [IO.Path]::ChangeExtension($coreDll, 'lib')
+            if (-not (Test-Path -LiteralPath (Join-Path $resolved "../../../lib/$coreLib") -PathType Leaf) -or
+                -not (Test-Path -LiteralPath (Join-Path $resolved "../../../bin/$coreDll")) -or
+                -not (Test-SnowQtTranslationKit -Qt6Dir $resolved)) { continue }
         }
         if ($Preset -match '-performance$' -and
             -not (Test-SnowQtDevelopmentModules -Qt6Dir $resolved)) {
@@ -575,6 +591,21 @@ function Add-SnowMsvcToolsToPath {
 
     $env:VSINSTALLDIR = [System.IO.Path]::GetFullPath($visualStudioRoot)
     $env:VCINSTALLDIR = Join-Path $env:VSINSTALLDIR "VC"
+    # The VS C++ CMake workload ships both tools outside the normal PATH.
+    $cmakeRoot = Join-Path $env:VSINSTALLDIR "Common7\IDE\CommonExtensions\Microsoft\CMake"
+    foreach ($tool in @("CMake\bin\cmake.exe", "Ninja\ninja.exe")) {
+        $path = Join-Path $cmakeRoot $tool
+        if (-not (Get-Command (Split-Path -Leaf $tool) -ErrorAction SilentlyContinue) -and
+            (Test-Path -LiteralPath $path -PathType Leaf)) {
+            $env:Path = "$(Split-Path -Parent $path);$env:Path"
+        }
+    }
+    # The checked-in icon generators also use clang-format during configuration.
+    $formatter = Join-Path $env:VCINSTALLDIR "Tools\Llvm\$hostArchitecture\bin\clang-format.exe"
+    if (-not (Get-Command clang-format.exe -ErrorAction SilentlyContinue) -and
+        (Test-Path -LiteralPath $formatter -PathType Leaf)) {
+        $env:Path = "$env:Path;$(Split-Path -Parent $formatter)"
+    }
     $msvcTools = Get-ChildItem -LiteralPath (Join-Path $env:VCINSTALLDIR "Tools\MSVC") -Directory |
         Where-Object { $_.Name -match '^\d+\.\d+\.\d+$' -and
             [version]$_.Name -ge $script:SnowMsvcMinimum } |
@@ -702,7 +733,7 @@ function Set-SnowBuildEnvironment {
     }
     if ($selectedClang) {
         $env:LIBCLANG_PATH = $selectedClang
-    } elseif ($clangArchitecture -eq "arm64") {
+    } elseif (-not $target.IsLite -and $clangArchitecture -eq "arm64") {
         throw "Native ARM64 Rust requires libclang.dll in .tools/llvm-arm64/bin or LIBCLANG_PATH."
     }
     if ($target.Architecture -eq "arm64") {

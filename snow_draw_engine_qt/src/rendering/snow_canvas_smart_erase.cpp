@@ -6,6 +6,7 @@
 #include <QHash>
 #include <QIODevice>
 #include <QPainter>
+#include <QPainterPathStroker>
 #include <QThreadPool>
 #include <QTimer>
 
@@ -44,6 +45,31 @@ QByteArray SnowCanvasSmartEraseSnapshot::cacheKey() const {
 }
 
 namespace snow_canvas_smart_erase {
+QPainterPath path(const SnowCanvasSceneItem& item) {
+    QPainterPath result;
+    if (item.is_free_draw != 0) {
+        if (!item.arrow_points || item.arrow_point_count == 0)
+            return result;
+        result.moveTo(item.arrow_points[0].x, item.arrow_points[0].y);
+        for (std::uint32_t i = 1; i < item.arrow_point_count; ++i)
+            result.lineTo(item.arrow_points[i].x, item.arrow_points[i].y);
+        QPainterPathStroker stroker;
+        stroker.setWidth(item.stroke_width);
+        stroker.setCapStyle(Qt::RoundCap);
+        stroker.setJoinStyle(Qt::RoundJoin);
+        QPainterPath stroke = stroker.createStroke(result);
+        if (stroke.isEmpty())
+            stroke.addEllipse(QPointF(item.arrow_points[0].x, item.arrow_points[0].y),
+                              item.stroke_width / 2, item.stroke_width / 2);
+        return stroke;
+    }
+    result.addRect(-item.width / 2, -item.height / 2, item.width, item.height);
+    QTransform transform;
+    transform.translate(item.center_x, item.center_y);
+    transform.rotateRadians(item.rotation);
+    return transform.map(result);
+}
+
 namespace {
 quint64 elementKey(const SnowCanvasSceneItem& item) {
     return (static_cast<quint64>(item.element_id.generation) << 32) | item.element_id.index;
@@ -290,7 +316,7 @@ void Coordinator::syncItems(std::vector<SnowCanvasSceneItem> items) {
             if (!record.entry.result)
                 record.entry.result = state.cache.value(key);
             if (!record.entry.result && (!record.attempted || becameStable) &&
-                !state.sources.empty()) {
+                !state.sources.empty() && state.compute) {
                 record.cancelled = std::make_shared<std::atomic_bool>(false);
                 record.attempted = true;
                 const auto cancelled = record.cancelled;
@@ -363,6 +389,9 @@ std::optional<SnowCanvasSmartEraseSnapshot>
 prepareExport(SnowRuntime runtime, const SnowCanvasSmartEraseSnapshot& seed,
               const QList<SnowCanvasBaseImageSource>& sources, const QRectF& outputCanvasRect,
               const std::function<bool()>& cancelled) {
+#if SNOW_SHOT_EDITION_LITE
+    Q_UNUSED(sources);
+#endif
     const auto stopped = [&] { return cancelled && cancelled(); };
     if (!runtime || !outputCanvasRect.isValid() || outputCanvasRect.isEmpty() || stopped())
         return std::nullopt;
@@ -394,10 +423,15 @@ prepareExport(SnowRuntime runtime, const SnowCanvasSmartEraseSnapshot& seed,
             }
         }
         if (!result) {
+#if SNOW_SHOT_EDITION_LITE
+            // Existing snapshots can be rendered, but never export an unprocessed erase.
+            return std::nullopt;
+#else
             auto computed = reconstructForExport(item, sources, cancelled);
             if (!computed.success || stopped())
                 return std::nullopt;
             result = std::make_shared<Result>(std::move(computed));
+#endif
         }
         prepared->entries.push_back({item, geometry, std::move(result)});
     }

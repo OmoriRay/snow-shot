@@ -7,7 +7,9 @@
 #include <QTextStream>
 #endif
 #include "snow_shot/app/distribution.h"
+#if SNOW_SHOT_ENABLE_UPDATER
 #include "snow_shot/app/storeupdatelifecycle.h"
+#endif
 #include "snow_shot/app/shellimagelaunch.h"
 #include "snow_shot/app/shelllaunchcoordinator.h"
 #include "snow_shot/runtime/memoryoptimizationcontroller.h"
@@ -23,26 +25,34 @@
 #include "snow_shot/platform/windows/administratorlaunch.h"
 #if SNOW_SHOT_ENABLE_TEXT_TRANSLATION
 #include "snow_shot/translation/translationservice.h"
+#if SNOW_SHOT_ENABLE_ACCOUNT
 #include "snow_shot/app/accountsessionservice.h"
 #endif
-#if !SNOW_SHOT_EDITION_MINI
+#endif
+#if SNOW_SHOT_ENABLE_ACCOUNT && !SNOW_SHOT_EDITION_MINI
 #include "snow_shot/app/cloudsettingssyncservice.h"
 #endif
 #include "snow_shot/presentation/languagemanager.h"
 #include "snow_shot/presentation/styles/thememanager.h"
 #include "theme/theme_manager.h"
+#if SNOW_SHOT_ENABLE_UPDATER
 #include "snow_shot/update/updateservice.h"
 #include "snow_shot/update/startupupdate.h"
+#endif
 #include "snow_shot/presentation/screenshotexportcoordinator.h"
+#if !SNOW_SHOT_EDITION_LITE
 #include "snow_shot/presentation/collagewindowcoordinator.h"
 #include "snow_shot/presentation/imagesplitwindow.h"
 #include "snow_shot/presentation/imageeditingwindow.h"
 #include "snow_shot/presentation/imagecompressionwindow.h"
+#endif
 #include "snow_shot/presentation/screenshotexportartifact.h"
 #include "../presentation/services/historybatchexport_p.h"
 
 #include "snow_shot/presentation/globalshortcutmanager.h"
+#if !SNOW_SHOT_EDITION_LITE
 #include "snow_shot/presentation/globalcanvascontroller.h"
+#endif
 #include "snow_shot/presentation/globalmousemanager.h"
 #include "snow_shot/presentation/mainwindow.h"
 #include "snow_shot/presentation/pinnedwindowgroupmanager.h"
@@ -61,12 +71,16 @@
 #include "snow_shot/presentation/screenshotocrrecognitionservice.h"
 #include "snow_shot/presentation/screenshotocrproxyconfiguration.h"
 #include "snow_shot/presentation/screenshotpinnedwindow.h"
+#if SNOW_SHOT_ENABLE_RECORDING
 #include "snow_shot/presentation/screenrecordingfolder.h"
+#endif
 #include "snow_shot/presentation/systemtraycontroller.h"
 #include "snow_shot/presentation/floatingtoolbarcontroller.h"
 #include "snow_shot/presentation/globalactiontraits.h"
+#if SNOW_SHOT_ENABLE_MCP
 #include "snow_shot/app/mcp/mcpruntimelifecycle.h"
 #include "snow_shot/app/mcp/mcpruntimegraph.h"
+#endif
 #include "snow_shot/app/operationadmission.h"
 #include "snow_shot/app/quiescencesession.h"
 #include "snow_shot/app/deferredstartup.h"
@@ -134,7 +148,9 @@ const QString kFullscreenSuppressionKey =
 const QString kOcrModelTypeKey = QStringLiteral("text_recognition/model_type");
 const QString kOcrTextDetectionProcessingKey =
     QStringLiteral("text_recognition/text_detection_processing");
+#if SNOW_SHOT_ENABLE_MCP
 const QString kMcpEnabledKey = QStringLiteral("mcp/enabled");
+#endif
 
 QStringList stringList(const QJsonValue& value) {
     QStringList result;
@@ -183,6 +199,7 @@ class ApplicationController::Impl {
                             controller->pinDroppedContent(std::move(snapshot), std::move(paths));
                     }));
             });
+#if !SNOW_SHOT_EDITION_LITE
         QObject::connect(
             &floatingToolbar, &presentation::FloatingToolbarController::imageContentDropped, &q,
             [this](presentation::FloatingToolbarImageAction action,
@@ -214,6 +231,7 @@ class ApplicationController::Impl {
                         }
                     }));
             });
+#endif
         QObject::connect(&app, &QCoreApplication::aboutToQuit, &floatingToolbar,
                          &presentation::FloatingToolbarController::shutdown);
         QObject::connect(
@@ -236,11 +254,13 @@ class ApplicationController::Impl {
                          [this]() { ensureMainWindow().showScreenshotSettings(); });
         QObject::connect(&systemTray, &presentation::SystemTrayController::openAboutRequested, &q,
                          [this]() { ensureMainWindow().showAbout(); });
+#if SNOW_SHOT_ENABLE_RECORDING
         QObject::connect(
             &systemTray, &presentation::SystemTrayController::openRecordingFileRequested, &q,
             [](const QString& path) {
                 static_cast<void>(presentation::recording::revealScreenRecordingFile(path));
             });
+#endif
         QObject::connect(&systemTray, &presentation::SystemTrayController::exitRequested, &q, []() {
             if (storage::ApplicationStorage::instance().directoryChanging())
                 return;
@@ -248,7 +268,14 @@ class ApplicationController::Impl {
         });
         QObject::connect(
             &systemTray, &presentation::SystemTrayController::quickActionRequested, &q,
-            [this](presentation::GlobalShortcutAction action) { dispatchQuickAction(action); });
+            [this](presentation::GlobalShortcutAction action) {
+                if (edition::isLite &&
+                    action == presentation::GlobalShortcutAction::ScreenshotScrolling) {
+                    dispatchQuickAction(action, QuickActionRouting::TryActiveScreenshot);
+                    return;
+                }
+                dispatchQuickAction(action);
+            });
         auto& pinnedStorage = storage::ApplicationStorage::instance();
         QObject::connect(&pinnedStorage, &storage::ApplicationStorage::pinnedWindowShowRequested,
                          &q, [this](const QString& id) {
@@ -387,11 +414,13 @@ class ApplicationController::Impl {
                 applicationStorage.configuration()
                     .value(QStringLiteral("api_configuration/server_url"))
                     .toString()));
+#if SNOW_SHOT_ENABLE_ACCOUNT
         auto* accountSession = AccountSessionService::forClient(translationClient.get());
         QObject::connect(accountSession, &AccountSessionService::registrationActivated, &q, [this] {
             static_cast<void>(actionGate.dispatch(
                 [this] { ensureMainWindow().showSettingsLocation(QStringLiteral("account")); }));
         });
+#endif
         translationService = &translation::TranslationService::forClient(
             *translationClient, applicationStorage.configuration(),
             presentation::LanguageManager::instance().currentLocale());
@@ -405,7 +434,7 @@ class ApplicationController::Impl {
         // instances receive a consumer of this service instead of creating a
         // second child process for each controller.
         ScreenshotOcrRecognitionService::Options ocrOptions;
-#if !SNOW_SHOT_EDITION_MINI
+#if SNOW_SHOT_ENABLE_ACCOUNT && !SNOW_SHOT_EDITION_MINI
         deferSynchronizedOcrModel = CloudSettingsSyncService::shouldDeferOcrModelDownload(
             applicationStorage.configuration());
         ocrOptions.tryCachedFallbackAtStartup = deferSynchronizedOcrModel;
@@ -426,6 +455,7 @@ class ApplicationController::Impl {
         ocrRecognition = std::make_unique<ScreenshotOcrRecognitionService>(ocrOptions, &q);
         auto& configuration = applicationStorage.configuration();
         presentation::bindOcrProxyConfiguration(*ocrRecognition, configuration);
+#if SNOW_SHOT_ENABLE_UPDATER
         updates = new update::UpdateService(update::defaultUpdateServiceOptions(), &app);
         updates->setProgressAppearance(
             presentation::styles::ThemeManager::instance().updateProgressAppearance());
@@ -467,6 +497,7 @@ class ApplicationController::Impl {
                      : ApplicationController::tr(
                            "An update is ready. Open About to restart and update Snow Shot")));
         });
+#endif
 #endif
         platform::windows::setAdministratorRestartGuard([this] { return restartAllowed(); });
 #ifdef Q_OS_WIN
@@ -518,7 +549,9 @@ class ApplicationController::Impl {
                     migrationPause->restoredRoot = root;
                     migrationPause.reset();
                 }
+#if SNOW_SHOT_ENABLE_MCP
                 reconcileMcpConfiguration();
+#endif
             },
             [this] {
                 if (ocrRecognition)
@@ -532,6 +565,7 @@ class ApplicationController::Impl {
                              q.handleLaunchRequest(intent.replayArguments());
                          });
 #endif
+#if SNOW_SHOT_ENABLE_UPDATER
         QObject::connect(updates, &update::UpdateService::restartRequested, &q, [this] {
             if (platform::windows::administratorOperationPending())
                 return;
@@ -627,6 +661,7 @@ class ApplicationController::Impl {
             handoffInput->active = false;
             QApplication::quit();
         });
+#endif
         applyRuntimeConfiguration(configuration.value(kPinBorderWidthKey), kPinBorderWidthKey);
         applyRuntimeConfiguration(configuration.value(kPinBorderColorKey), kPinBorderColorKey);
         applyRuntimeConfiguration(configuration.value(kPinBorderActiveColorKey),
@@ -689,7 +724,7 @@ class ApplicationController::Impl {
                     applyOcrConfiguration();
                 }
             });
-#if !SNOW_SHOT_EDITION_MINI
+#if SNOW_SHOT_ENABLE_ACCOUNT && !SNOW_SHOT_EDITION_MINI
         CloudSettingsSyncService::Options syncOptions;
 #ifdef Q_OS_WIN
         syncOptions.commitMenuSettings = [](const auto& values, const auto& commit) {
@@ -700,17 +735,24 @@ class ApplicationController::Impl {
         cloudSettingsSync = std::make_unique<CloudSettingsSyncService>(
             *accountSession, configuration, std::move(syncOptions), &q);
 #endif
+#if SNOW_SHOT_ENABLE_MCP
         mcpLifecycle = std::make_unique<mcp::McpRuntimeLifecycle>(mcp::McpRuntimeLifecycle::Hooks{
             [this] { return startMcp(); }, [this](auto done) { mcpGraph.drain(std::move(done)); },
             [this] { mcpGraph.stop(); }});
+#endif
+#if !SNOW_SHOT_EDITION_LITE
         QObject::connect(&app, &QCoreApplication::aboutToQuit, &imageCompression,
                          &presentation::ImageCompressionWindowCoordinator::shutdown);
+#endif
         QObject::connect(&app, &QCoreApplication::aboutToQuit, &q, [this] {
             shuttingDown = true;
             delete historyBatchExport.data();
             deferredStartup.stop();
+#if SNOW_SHOT_ENABLE_MCP
             mcpLifecycle->shutdown();
+#endif
         });
+#if SNOW_SHOT_ENABLE_MCP
         QObject::connect(&configuration, &storage::ConfigurationStore::valueChanged, &q,
                          [this](const QString& key, const QJsonValue&) {
                              if (key == kMcpEnabledKey) {
@@ -720,6 +762,7 @@ class ApplicationController::Impl {
                              }
                          });
         reconcileMcpConfiguration();
+#endif
 #ifdef Q_OS_MACOS
         reopenHandler = std::make_unique<platform::macos::ApplicationReopenHandler>(
             [this]() { showMainWindow(); });
@@ -736,14 +779,19 @@ class ApplicationController::Impl {
         memoryOptimization = std::make_unique<runtime::MemoryOptimizationController>(
             runtime::RuntimeActivityTracker::shared(), std::move(memoryOptions), &q);
 #endif
+#if SNOW_SHOT_ENABLE_UPDATER
         if (distribution::isStoreManaged()) {
             storeLifecycle = std::make_unique<StoreUpdateLifecycle>(StoreUpdateLifecycle::Hooks{
                 [this] { return storeUpdateBusy(); },
                 [this](bool pending) { setUpdateHandoffPending(pending); },
                 [this] { return checkpointForStoreUpdate(); },
                 [this](int timeoutMs) {
+#if SNOW_SHOT_ENABLE_RECORDING
                     if (screenshotController)
                         screenshotController->prepareForSessionEnd(timeoutMs);
+#else
+                Q_UNUSED(timeoutMs)
+#endif
                 },
                 [this] {
                     shuttingDown = true;
@@ -751,7 +799,9 @@ class ApplicationController::Impl {
                     if (handoffPause)
                         handoffPause->commit();
                     handoffInput->active = true;
+#if SNOW_SHOT_ENABLE_MCP
                     mcpGraph.setSourcesSuspended(true);
+#endif
                     if (screenshotController)
                         screenshotController->setCaptureSuspended(true);
                     static_cast<void>(globalShortcutManager.suspendRegistrations());
@@ -770,26 +820,35 @@ class ApplicationController::Impl {
             });
             storeLifecycle->install();
         }
+#endif
     }
 
     ~Impl() {
         shuttingDown = true;
         deferredStartup.stop();
+#if SNOW_SHOT_ENABLE_UPDATER
         if (updates) {
             updates->setHandoffApproval(nullptr, {});
             updates->setHandoffValidation(nullptr, {});
         }
+#endif
+#if SNOW_SHOT_ENABLE_MCP
         if (mcpLifecycle)
             mcpLifecycle->shutdown();
+#endif
         storage::ApplicationStorage::instance().waitForDirectoryChange();
         if (handoffPause)
             handoffPause->commit();
         groupManager.stackingCoordinator()->shutdown();
+#if SNOW_SHOT_ENABLE_UPDATER
         storeLifecycle.reset();
+#endif
         if (memoryOptimization)
             memoryOptimization->stop();
         floatingToolbar.shutdown();
+#if SNOW_SHOT_ENABLE_MCP
         mcpGraph.stop();
+#endif
         platform::windows::setAdministratorRestartGuard({});
         storage::ApplicationStorage::instance().setDirectoryChangeHooks({}, {});
         if (mainWindow != nullptr) {
@@ -809,17 +868,23 @@ class ApplicationController::Impl {
              (handoffPauseRequested || (handoffInput && handoffInput->active) ||
               (handoffPause && handoffPause->committed())));
         facts.storageChanging = applicationStorage.directoryChanging();
+#if SNOW_SHOT_ENABLE_UPDATER
         facts.updaterUnavailableOrApplying =
             !updates || updates->status().state == update::UpdateState::Applying;
         facts.updaterBusy = updates && (updates->busy() || updates->handoffPending());
+#endif
         facts.captureBusy = screenshotController && screenshotController->blocksApplicationUpdate(
                                                         ownedPause == OwnedPause::None);
         facts.directCaptureBusy =
             directCaptureController && directCaptureController->blocksApplicationUpdate();
+#if !SNOW_SHOT_EDITION_LITE
         facts.unsavedEditors =
             imageEditingWindowCoordinator && imageEditingWindowCoordinator->hasUnsavedChanges();
+#endif
         facts.ocrBusy = ocrRecognition && ocrRecognition->storageBusy();
+#if SNOW_SHOT_ENABLE_MCP
         facts.mcpBusy = mcpGraph.busy();
+#endif
         facts.diagnosticsBusy =
             operation == ApplicationOperation::Trim
                 ? applicationStorage.status().diagnostics.exporting
@@ -834,7 +899,9 @@ class ApplicationController::Impl {
             facts.pinOrToolbarInteraction = floatingToolbar.blocksMemoryTrimming();
         }
         if (operation == ApplicationOperation::Store) {
+#if !SNOW_SHOT_EDITION_LITE
             facts.globalCanvas = globalCanvasController && globalCanvasController->active();
+#endif
             for (const auto* window : QApplication::topLevelWidgets()) {
                 if (const auto* pin = qobject_cast<const ScreenshotPinnedWindow*>(window);
                     pin && pin->blocksMemoryTrimming())
@@ -846,6 +913,7 @@ class ApplicationController::Impl {
         return inspectOperation(operation, facts);
     }
 
+#if SNOW_SHOT_ENABLE_UPDATER
     [[nodiscard]] bool storeUpdateBusy() const {
         return !inspectAdmission(ApplicationOperation::Store).allowed();
     }
@@ -885,6 +953,7 @@ class ApplicationController::Impl {
         }
         return result;
     }
+#endif
 
     [[nodiscard]] bool restartAllowed() const {
         return inspectAdmission(ApplicationOperation::Restart).allowed();
@@ -929,9 +998,11 @@ class ApplicationController::Impl {
             screenshotController->setCaptureSuspended(true);
         if (!lifetime)
             return;
+#if SNOW_SHOT_ENABLE_MCP
         mcpGraph.setSourcesSuspended(true);
         if (!lifetime)
             return;
+#endif
         groupManager.stackingCoordinator()->beginMutation();
         if (!lifetime)
             return;
@@ -953,6 +1024,7 @@ class ApplicationController::Impl {
         });
     }
 
+#if SNOW_SHOT_ENABLE_UPDATER
     void setUpdateHandoffPending(bool pending) {
         // Retain the latest request, but let the current acquisition/restoration stack
         // finish before changing its resource ownership. In particular a listener-stop
@@ -1025,7 +1097,9 @@ class ApplicationController::Impl {
         if (shuttingDown || handoffPauseRequested || (updates && updates->handoffPending()))
             return;
         const QPointer<ApplicationController> lifetime(&q);
+#if SNOW_SHOT_ENABLE_MCP
         reconcileMcpConfiguration();
+#endif
         if (!lifetime || shuttingDown || handoffPauseRequested ||
             (handoffPause && handoffPause->committed()))
             return;
@@ -1038,6 +1112,7 @@ class ApplicationController::Impl {
             showMainWindow();
 #endif
     }
+#endif
 
     void reportSelectedFilePinFailure(const QString& message) {
         if (!mainWindow || !mainWindow->isVisible() || mainWindow->isMinimized()) {
@@ -1072,6 +1147,7 @@ class ApplicationController::Impl {
                             return;
                         }
                         break;
+#if !SNOW_SHOT_EDITION_LITE
                     case ShellAction::Stitch:
                         ensureImageStitchingWindowCoordinator().presentFiles(paths, true);
                         break;
@@ -1084,6 +1160,10 @@ class ApplicationController::Impl {
                     case ShellAction::Compress:
                         imageCompression.presentFiles(paths);
                         break;
+#else
+                    default:
+                        break;
+#endif
                     }
                     if (ready)
                         ready();
@@ -1138,6 +1218,7 @@ class ApplicationController::Impl {
         dispatch(ShellAction::Pin, std::move(plainPins));
     }
 
+#if SNOW_SHOT_ENABLE_UPDATER
     void preserveShellLaunchForUpdate(const ShellLaunchCoordinator::Request& request) {
         const auto intent = shellLaunches.retainUpdate(request);
         // Transport admission checked the cumulative intent before its receipt. Retain
@@ -1145,6 +1226,7 @@ class ApplicationController::Impl {
         updates->setRelaunchArguments(
             update::startupUpdateShellArguments(intent.foreground, intent.fileArguments));
     }
+#endif
 #endif
 
     void applyOcrConfiguration() {
@@ -1162,6 +1244,7 @@ class ApplicationController::Impl {
             deferSynchronizedOcrModel);
     }
 
+#if SNOW_SHOT_ENABLE_MCP
     void reconcileMcpConfiguration() {
         const bool enabled =
             storage::ApplicationStorage::instance().configuration().value(kMcpEnabledKey).toBool();
@@ -1170,6 +1253,7 @@ class ApplicationController::Impl {
         if (mcpLifecycle)
             mcpLifecycle->setEnabled(enabled);
     }
+#endif
 
     bool applicationSuspended() const {
         return (migrationInput && migrationInput->active) || handoffPauseRequested ||
@@ -1179,8 +1263,12 @@ class ApplicationController::Impl {
 
     bool actionsAvailable() const {
         return !shuttingDown && !applicationSuspended() &&
+#if SNOW_SHOT_ENABLE_UPDATER
                !storage::ApplicationStorage::instance().directoryChanging() &&
                (!updates || !updates->handoffPending());
+#else
+               !storage::ApplicationStorage::instance().directoryChanging();
+#endif
     }
 
     void reconcileSuspension() {
@@ -1190,6 +1278,7 @@ class ApplicationController::Impl {
             radialMenu->cancel();
         if (screenshotController)
             screenshotController->setCaptureSuspended(suspended);
+#if SNOW_SHOT_ENABLE_MCP
         mcpGraph.setSourcesSuspended(suspended);
         if (mcpLifecycle) {
             if (suspended)
@@ -1200,11 +1289,13 @@ class ApplicationController::Impl {
             if (!suspended)
                 mcpLifecycle->setSuspended(false);
         }
+#endif
         if (!suspended && !shuttingDown) {
             deferredStartup.resume();
         }
     }
 
+#if SNOW_SHOT_ENABLE_MCP
     mcp::McpRuntimeLifecycle::StartOutcome startMcp() {
         app.setProperty("snowShotMcpStartError", QVariant());
         if (shuttingDown || applicationSuspended() ||
@@ -1457,6 +1548,7 @@ class ApplicationController::Impl {
         }
         return outcome;
     }
+#endif
 
     void start(const QStringList& initialArguments, std::function<void()> maintenance) {
         if (started) {
@@ -1465,7 +1557,9 @@ class ApplicationController::Impl {
         started = true;
 
 #ifdef Q_OS_MACOS
+#if SNOW_SHOT_ENABLE_RECORDING
         permissions.setMicrophoneEnabled(storage::RecordingSettings().microphoneEnabled());
+#endif
         globalMouseManager.usePermissionSnapshot(false, false);
         QObject::connect(&permissions, &presentation::AppPermissionService::changed, &q, [this] {
             const auto& snapshot = permissions.snapshot();
@@ -1511,7 +1605,11 @@ class ApplicationController::Impl {
     }
 
     void finishStartup(std::function<void()> maintenance) {
+#if SNOW_SHOT_ENABLE_UPDATER
         deferredStartup.start({[this] { updates->start(); }, std::move(maintenance),
+#else
+        deferredStartup.start({{}, std::move(maintenance),
+#endif
                                [this] {
                                    if (auto* controller = ensureScreenshotController())
                                        controller->prewarmResources();
@@ -1519,10 +1617,12 @@ class ApplicationController::Impl {
                                [this] { restorePinnedWindows(); },
                                [this] { applyOcrConfiguration(); },
                                [this] {
+#if SNOW_SHOT_ENABLE_RECORDING
                                    if (distribution::isStoreManaged()) {
                                        if (auto* controller = ensureScreenshotController())
                                            controller->offerRecordingRecovery();
                                    }
+#endif
                                }});
     }
 
@@ -1542,16 +1642,19 @@ class ApplicationController::Impl {
 #ifdef Q_OS_MACOS
             screenshotController->setCaptureBackgroundWindow(mainWindow);
 #endif
+#if SNOW_SHOT_ENABLE_RECORDING
             QObject::connect(screenshotController.get(),
                              &ScreenshotController::recordingExportNotificationRequested,
                              &systemTray,
                              &presentation::SystemTrayController::showRecordingExportMessage);
+#endif
             QObject::connect(
                 screenshotController.get(), &ScreenshotController::exportTaskFailed, &systemTray,
                 [this](const QString& message) { systemTray.showCaptureMessage(message, true); });
             screenshotController->setPrepareCaptureAcquisition([this] {
                 return floatingToolbar.beginCaptureActivity(QStringLiteral("selection"));
             });
+#if !SNOW_SHOT_EDITION_LITE
             screenshotController->setImageEditingPresenter(
                 [this](QImage image, std::function<void(bool)> completion) {
                     bool presented = false;
@@ -1566,12 +1669,14 @@ class ApplicationController::Impl {
                     }));
                     return presented;
                 });
+#endif
             QObject::connect(screenshotController.get(),
                              &ScreenshotController::captureActivityChanged, &floatingToolbar,
                              [this](const QString& source, bool active) {
                                  if (!active || source != u"selection")
                                      floatingToolbar.setCaptureActive(source, active);
                              });
+#if SNOW_SHOT_ENABLE_RECORDING
 #ifdef Q_OS_MACOS
             screenshotController->setRecordingPermissionCheck(
                 [this](bool screen, bool microphone, bool input, bool notify) {
@@ -1594,6 +1699,7 @@ class ApplicationController::Impl {
             screenshotController->setRecordingPermissionCheck(
                 [](bool, bool, bool, bool) { return true; });
 #endif
+#endif
             QObject::connect(
                 screenshotController.get(), &ScreenshotController::accessibilityPermissionRequested,
                 &q, [this] {
@@ -1607,6 +1713,7 @@ class ApplicationController::Impl {
             QObject::connect(screenshotController.get(),
                              &ScreenshotController::showMainWindowRequested, &q,
                              [this]() { showMainWindow(); });
+#if !SNOW_SHOT_EDITION_LITE
             QObject::connect(
                 screenshotController.get(), &ScreenshotController::imageStitchingRequested, &q,
                 [this](const QVector<ScreenshotPinnedImageSnapshot>& snapshots) {
@@ -1642,6 +1749,7 @@ class ApplicationController::Impl {
                                      ensureImageEditingWindowCoordinator().presentPinnedRecord(id);
                                  }));
                              });
+#endif
 #if SNOW_SHOT_ENABLE_TEXT_TRANSLATION
             QObject::connect(screenshotController.get(),
                              &ScreenshotController::translationPageRequested, &q,
@@ -1662,8 +1770,11 @@ class ApplicationController::Impl {
     void applyRuntimeConfiguration(const QJsonValue& value, const QString& key) {
         if (key == u"system/memory_optimization_policy" && memoryOptimization)
             memoryOptimization->synchronizePolicy();
+#if SNOW_SHOT_ENABLE_RECORDING
         if (key == QStringLiteral("screen_recording/enable_microphone"))
             permissions.setMicrophoneEnabled(value.toBool());
+#endif
+#if SNOW_SHOT_ENABLE_UPDATER
         if (key == u"updates/mode" && updates != nullptr) {
             updates->setMode(value.toString());
         } else if ((key == u"network/proxy" || key == u"network/http_proxy") &&
@@ -1673,6 +1784,9 @@ class ApplicationController::Impl {
                 configuration.value(QStringLiteral("network/proxy")).toString(),
                 configuration.value(QStringLiteral("network/http_proxy")).toString());
         } else if (key == kPinBorderWidthKey) {
+#else
+        if (key == kPinBorderWidthKey) {
+#endif
             ScreenshotPinnedWindow::setRuntimeBorderWidth(value.toInt(1));
         } else if (key == kPinBorderColorKey) {
             QColor color = storage::colorFromRgbaString(value.toString());
@@ -1757,6 +1871,7 @@ class ApplicationController::Impl {
                                 action, permissions.microphoneEnabled()));
                         }));
                 });
+#if SNOW_SHOT_ENABLE_HISTORY
             auto* recordDrag = new ScreenshotPinnedDragExport(mainWindow);
             QObject::connect(
                 mainWindow, &MainWindow::imageDragRequested, recordDrag,
@@ -1776,6 +1891,7 @@ class ApplicationController::Impl {
                         [] { return QApplication::mouseButtons().testFlag(Qt::LeftButton); },
                         gesture);
                 });
+#endif
             QObject::connect(mainWindow, &MainWindow::screenshotHistoryEditRequested, &q,
                              [this](const QString& recordId) {
                                  static_cast<void>(actionGate.dispatch(
@@ -1790,12 +1906,15 @@ class ApplicationController::Impl {
                                      }
                                  }));
                              });
+#if !SNOW_SHOT_EDITION_LITE
             QObject::connect(mainWindow, &MainWindow::screenshotHistoryStitchImagesRequested, &q,
                              [this](const QVector<storage::CaptureHistoryRecord>& records) {
                                  static_cast<void>(actionGate.dispatch([this, records] {
                                      ensureImageStitchingWindowCoordinator().present(records);
                                  }));
                              });
+#endif
+#if SNOW_SHOT_ENABLE_HISTORY
             QObject::connect(mainWindow, &MainWindow::historyBatchExportRequested, &q,
                              [this](const presentation::HistoryBatchExportRequest& request) {
                                  static_cast<void>(actionGate.dispatch([this, request]() mutable {
@@ -1810,6 +1929,8 @@ class ApplicationController::Impl {
                                      }
                                  }));
                              });
+#endif
+#if !SNOW_SHOT_EDITION_LITE
             QObject::connect(mainWindow, &MainWindow::screenshotHistorySplitRequested, &q,
                              [this](const storage::CaptureHistoryRecord& record) {
                                  static_cast<void>(actionGate.dispatch([this, record] {
@@ -1854,6 +1975,7 @@ class ApplicationController::Impl {
                                      imageCompression.presentPinnedRecord(recordId);
                                  }));
                              });
+#endif
         }
         return *mainWindow;
     }
@@ -1873,7 +1995,7 @@ class ApplicationController::Impl {
         if (runtimeSession == nullptr) {
             runtimeSession = std::make_unique<presentation::settings::SettingsRuntimeSession>(
                 *settingsRegistry, *settingsBackend);
-#if !SNOW_SHOT_EDITION_MINI
+#if SNOW_SHOT_ENABLE_ACCOUNT && !SNOW_SHOT_EDITION_MINI
             using Session = presentation::settings::SettingsRuntimeSession;
             auto publishSyncState = [this] {
                 runtimeSession->setCloudSettingsSyncState(
@@ -2075,6 +2197,7 @@ class ApplicationController::Impl {
         case presentation::GlobalShortcutAction::ScreenshotFocusedWindow:
             ensureDirectCaptureController().captureFocusedWindow();
             break;
+#if SNOW_SHOT_ENABLE_RECORDING
         case presentation::GlobalShortcutAction::ScreenRecord:
             if (ScreenshotController* controller = ensureScreenshotController()) {
                 controller->captureAndStartScreenRecording();
@@ -2088,12 +2211,14 @@ class ApplicationController::Impl {
         case presentation::GlobalShortcutAction::OpenScreenRecordingFolder:
             static_cast<void>(presentation::recording::openScreenRecordingFolder());
             break;
+#endif
         case presentation::GlobalShortcutAction::OpenCaptureHistory:
             ensureMainWindow().showScreenshotHistory();
             break;
         case presentation::GlobalShortcutAction::RadialMenu:
             ensureRadialMenu().openPicker();
             break;
+#if !SNOW_SHOT_EDITION_LITE
         case presentation::GlobalShortcutAction::GlobalCanvas:
             if (!globalCanvasController) {
                 globalCanvasController = std::make_unique<presentation::GlobalCanvasController>();
@@ -2109,9 +2234,11 @@ class ApplicationController::Impl {
             }
             globalCanvasController->activate();
             break;
+#endif
         case presentation::GlobalShortcutAction::SwitchWindowGroup:
             ensureWindowGroupSwitcher().openPicker();
             break;
+#if !SNOW_SHOT_EDITION_LITE
         case presentation::GlobalShortcutAction::StitchSelectedImages: {
             auto backend = platform::createSelectedFileBackend();
             const auto target = backend->captureTarget();
@@ -2137,6 +2264,7 @@ class ApplicationController::Impl {
             imageCompression.presentSelectedFiles(std::move(backend), target);
             break;
         }
+#endif
         case presentation::GlobalShortcutAction::OpenPinToScreenManagement:
             ensureMainWindow().showPinToScreenManagement();
             break;
@@ -2144,7 +2272,7 @@ class ApplicationController::Impl {
             showGeneralSettings();
             break;
         case presentation::GlobalShortcutAction::TranslateSelectedText:
-#if SNOW_SHOT_ENABLE_TEXT_TRANSLATION
+#if SNOW_SHOT_ENABLE_TEXT_TRANSLATION && SNOW_SHOT_ENABLE_EXTENDED_FEATURES
             if (storage::ExtendedFeaturesSettings().translationPageEnabled()) {
                 const auto localSelection =
                     mainWindow && !storage::ExtendedFeaturesSettings().standaloneTranslationWindow()
@@ -2225,12 +2353,17 @@ class ApplicationController::Impl {
             }
             return false;
         }
+#if !SNOW_SHOT_EDITION_LITE
         if (!found->result)
             return false;
         ensureImageEditingWindowCoordinator().presentHistory(*found);
         return true;
+#else
+        return false;
+#endif
     }
 
+#if !SNOW_SHOT_EDITION_LITE
     presentation::ImageEditingWindowCoordinator& ensureImageEditingWindowCoordinator() {
         if (!imageEditingWindowCoordinator) {
             presentation::ImageEditingServices services;
@@ -2293,6 +2426,7 @@ class ApplicationController::Impl {
         }
         return *imageStitchingWindowCoordinator;
     }
+#endif
 
 #if SNOW_SHOT_ENABLE_TEXT_TRANSLATION
     presentation::SelectedTextTranslationCoordinator& ensureSelectedTextTranslationCoordinator() {
@@ -2300,6 +2434,7 @@ class ApplicationController::Impl {
             selectedTextTranslationCoordinator =
                 std::make_unique<presentation::SelectedTextTranslationCoordinator>(
                     storage::ApplicationStorage::instance().configuration(), apiClient());
+#if SNOW_SHOT_ENABLE_EXTENDED_FEATURES
             QObject::connect(
                 selectedTextTranslationCoordinator.get(),
                 &presentation::SelectedTextTranslationCoordinator::mainTranslationRequested, &q,
@@ -2308,6 +2443,7 @@ class ApplicationController::Impl {
                         ensureMainWindow().showTranslation(text);
                     }
                 });
+#endif
             QObject::connect(
                 selectedTextTranslationCoordinator.get(),
                 &presentation::SelectedTextTranslationCoordinator::mainTranslationCaptureStarted,
@@ -2366,6 +2502,8 @@ class ApplicationController::Impl {
     }
 
     void restorePinnedWindows() {
+        if constexpr (!edition::history)
+            return;
         static_cast<void>(actionGate.dispatch([this]() {
             if (ScreenshotController* controller = ensureScreenshotController()) {
                 controller->restorePinnedWindows();
@@ -2455,23 +2593,29 @@ class ApplicationController::Impl {
 #if SNOW_SHOT_ENABLE_TEXT_TRANSLATION
     translation::TranslationService* translationService = nullptr;
 #endif
-#if !SNOW_SHOT_EDITION_MINI
+#if SNOW_SHOT_ENABLE_ACCOUNT && !SNOW_SHOT_EDITION_MINI
     std::unique_ptr<CloudSettingsSyncService> cloudSettingsSync;
 #endif
     std::unique_ptr<ScreenshotOcrRecognitionService> ocrRecognition;
     bool deferSynchronizedOcrModel = false;
     std::unique_ptr<ScreenshotController> screenshotController;
+#if !SNOW_SHOT_EDITION_LITE
     std::unique_ptr<presentation::GlobalCanvasController> globalCanvasController;
+#endif
     // Graph cancellation borrows direct capture even when construction unwinds before Impl's
     // destructor can run its explicit shutdown sequence. Destroy both MCP owners first.
     std::unique_ptr<presentation::DirectCaptureController> directCaptureController;
+#if SNOW_SHOT_ENABLE_MCP
     mcp::McpRuntimeGraph mcpGraph{&q};
     std::unique_ptr<mcp::McpRuntimeLifecycle> mcpLifecycle;
+#endif
+#if !SNOW_SHOT_EDITION_LITE
     std::unique_ptr<presentation::ImageStitchingWindowCoordinator> imageStitchingWindowCoordinator;
     presentation::ImageCompressionWindowCoordinator imageCompression{
         pinnedImageSnapshotRequest(ScreenshotPinnedRenderMode::SourceResolution)};
     std::unique_ptr<presentation::ImageSplitWindowCoordinator> imageSplitWindowCoordinator;
     std::unique_ptr<presentation::ImageEditingWindowCoordinator> imageEditingWindowCoordinator;
+#endif
 #if SNOW_SHOT_ENABLE_TEXT_TRANSLATION
     std::unique_ptr<presentation::SelectedTextTranslationCoordinator>
         selectedTextTranslationCoordinator;
@@ -2485,8 +2629,10 @@ class ApplicationController::Impl {
     bool shuttingDown = false;
     DeferredStartup deferredStartup{q, [this] { return actionsAvailable(); }};
     std::unique_ptr<runtime::MemoryOptimizationController> memoryOptimization;
+#if SNOW_SHOT_ENABLE_UPDATER
     std::unique_ptr<StoreUpdateLifecycle> storeLifecycle;
     update::UpdateService* updates = nullptr;
+#endif
 #ifdef Q_OS_WIN
     ShellLaunchCoordinator shellLaunches;
 #endif
@@ -2507,7 +2653,7 @@ void ApplicationController::showMainWindow() {
 }
 
 bool ApplicationController::acceptsLaunchRequest(const QStringList& arguments) const {
-#ifdef Q_OS_WIN
+#if defined(Q_OS_WIN) && SNOW_SHOT_ENABLE_UPDATER
     if (m_impl->updates && m_impl->updates->handoffPending()) {
         return m_impl->shellLaunches.acceptsUpdate(
             ShellLaunchCoordinator::parse(arguments), m_impl->updates->acceptsRelaunchArguments({}),
@@ -2525,11 +2671,13 @@ bool ApplicationController::acceptsLaunchRequest(const QStringList& arguments) c
 void ApplicationController::handleLaunchRequest(const QStringList& arguments,
                                                 std::function<void()> firstFileFinished) {
     ShellLaunchCoordinator::FirstFileCompletion completion(std::move(firstFileFinished));
+#if SNOW_SHOT_ENABLE_UPDATER
     if (!acceptsLaunchRequest(arguments)) {
         m_impl->reportSelectedFilePinFailure(QCoreApplication::translate(
             "UpdateErrors", "The selected files exceed the update restart limit"));
         return;
     }
+#endif
 #ifdef Q_OS_WIN
     const auto request = ShellLaunchCoordinator::parse(arguments);
     if (request.filesRequested) {
@@ -2540,9 +2688,11 @@ void ApplicationController::handleLaunchRequest(const QStringList& arguments,
         if (storage::ApplicationStorage::instance().directoryChanging() ||
             (m_impl->migrationInput && m_impl->migrationInput->active)) {
             m_impl->shellLaunches.retainStorage(request);
+#if SNOW_SHOT_ENABLE_UPDATER
         } else if ((m_impl->updates && m_impl->updates->handoffPending()) ||
                    (m_impl->handoffInput && m_impl->handoffInput->active)) {
             m_impl->preserveShellLaunchForUpdate(request);
+#endif
         } else {
             if (!request.fileArguments.isEmpty())
                 m_impl->dispatchShellFiles(request.fileArguments, completion.take());
@@ -2558,12 +2708,14 @@ void ApplicationController::handleLaunchRequest(const QStringList& arguments,
     if (arguments.contains(QStringLiteral("--autostart"))) {
         return;
     }
+#if SNOW_SHOT_ENABLE_UPDATER
 #ifdef Q_OS_WIN
     if ((m_impl->updates && m_impl->updates->handoffPending()) ||
         (m_impl->handoffInput && m_impl->handoffInput->active)) {
         m_impl->preserveShellLaunchForUpdate(request);
         return;
     }
+#endif
 #endif
     m_impl->showMainWindow();
 }

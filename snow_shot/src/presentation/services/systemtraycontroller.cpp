@@ -807,7 +807,7 @@ class SystemTrayController::Impl {
                  groups.at(groupIndex).options) {
                 QAction* action = actions.value(option.id).data();
                 const bool visible =
-                    requested.contains(option.id)
+                    (app::edition::isLite || requested.contains(option.id))
 #if SNOW_SHOT_ENABLE_EXTENDED_FEATURES
                     && (option.shortcutAction != GlobalShortcutAction::TranslateSelectedText ||
                         snow_shot::storage::ExtendedFeaturesSettings().translationPageEnabled())

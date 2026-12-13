@@ -1,3 +1,4 @@
+#include "snow_shot/app/edition.h"
 #ifndef SNOW_SHOT_PRESENTATION_SCREENSHOTTOOLBARCOMMANDS_H
 #define SNOW_SHOT_PRESENTATION_SCREENSHOTTOOLBARCOMMANDS_H
 
@@ -117,7 +118,9 @@ class ScreenshotToolbarCommandSink {
     virtual void uploadSelectionToCloud() {}
     virtual void cancelCapture() = 0;
     virtual void copySelectionToClipboard() = 0;
+#if SNOW_SHOT_ENABLE_RECORDING
     virtual void startScreenRecording() = 0;
+#endif
     virtual void setShapeStyleFromToolbar(const SnowCanvasShapeStyle& style, quint32 properties,
                                           SnowCanvasShapeKind kind) = 0;
     virtual void setTextStyleFromToolbar(const SnowCanvasTextStyle& style, quint32 properties) = 0;

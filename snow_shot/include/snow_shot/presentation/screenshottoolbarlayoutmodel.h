@@ -414,6 +414,8 @@ editorDescriptors(storage::ScreenshotToolbarLayoutKind kind) {
 }
 
 [[nodiscard]] inline QVector<QStringList> defaultPositions() {
+    if constexpr (app::edition::isLite)
+        return app::liteDrawingPositions();
     return {
         {QStringLiteral("select")},
         {QStringLiteral("select-separator")},
@@ -857,6 +859,11 @@ normalizedLayout(const storage::ScreenshotToolbarLayout& input, const QStringLis
 
 [[nodiscard]] inline storage::ScreenshotToolbarLayout
 normalizedLayout(const storage::ScreenshotToolbarLayout& input) {
+    if constexpr (app::edition::isLite) {
+        storage::ScreenshotToolbarLayout layout;
+        layout.positions = defaultPositions();
+        return layout;
+    }
     return normalizedLayout(input, defaultOrder(storage::ScreenshotToolbarLayoutKind::DrawingTools),
                             defaultPositions());
 }
@@ -864,6 +871,8 @@ normalizedLayout(const storage::ScreenshotToolbarLayout& input) {
 [[nodiscard]] inline storage::ScreenshotToolbarLayout
 normalizedLayout(const storage::ScreenshotToolbarLayout& input,
                  storage::ScreenshotToolbarLayoutKind kind) {
+    if (app::edition::isLite && kind == storage::ScreenshotToolbarLayoutKind::DrawingTools)
+        return normalizedLayout(input);
     if (kind == storage::ScreenshotToolbarLayoutKind::RecordingActionTools) {
         return normalizedLayout(input, defaultOrder(kind), defaultPositions(kind), false, false,
                                 {QStringLiteral("duration")});

@@ -77,7 +77,7 @@ function Get-SnowCMakeCache {
     param([string]$CachePath)
     $values = @{}
     if (Test-Path -LiteralPath $CachePath -PathType Leaf) {
-        foreach ($line in Get-Content -LiteralPath $CachePath) {
+        foreach ($line in Get-Content -Encoding UTF8 -LiteralPath $CachePath) {
             if ($line -match '^([^#/:][^:]*):[^=]+=(.*)$') { $values[$Matches[1]] = $Matches[2] }
         }
     }
@@ -109,7 +109,7 @@ function Test-SnowMsvcToolsetAlignment {
     if ($cmakeVersion -notmatch '^\d+\.\d+\.\d+$') { return $false }
     $compilerFile = Join-Path (Split-Path -Parent $CachePath) "CMakeFiles/$cmakeVersion/CMakeCXXCompiler.cmake"
     if (-not (Test-Path -LiteralPath $compilerFile -PathType Leaf)) { return $false }
-    $text = Get-Content -Raw -LiteralPath $compilerFile
+    $text = Get-Content -Raw -Encoding UTF8 -LiteralPath $compilerFile
     $compiler = [regex]::Match($text, 'set\(CMAKE_CXX_COMPILER "([^"]+)"\)')
     if (-not $compiler.Success -or -not $env:VSINSTALLDIR) { return $false }
     $hostMatch = [regex]::Match($Toolset, '(?:^|,)host=([^,]+)')

@@ -1,3 +1,4 @@
+#include "snow_shot/app/edition.h"
 #include "screenshottoolpalettestylecontrols.h"
 #include "snow_shot/presentation/components/windowconfirmation.h"
 #include "screenshottoolbarperfinstrumentation.h"
@@ -1805,7 +1806,9 @@ ScreenshotToolPaletteShapeFamilyResult ScreenshotToolPaletteStyleControls::build
     shapeConfig.options = {
         {0, QStringLiteral("Rectangle"), custom_outlined_icons::ShapeRectangle()},
         {1, QStringLiteral("Ellipse"), custom_outlined_icons::ShapeEllipse()},
+#if !SNOW_SHOT_EDITION_LITE
         {2, QStringLiteral("Diamond"), custom_outlined_icons::ShapeDiamond()},
+#endif
     };
     if (speechBubble) {
         shapeConfig.options.push_back(
@@ -4882,12 +4885,14 @@ ScreenshotToolPaletteFilterFamilyResult ScreenshotToolPaletteStyleControls::buil
         // instead of trailing the enum-ordinal sequence.
         appendFilterType("Mosaic", 0);
         appendFilterType("Gaussian blur", 1);
-        if (config.allowSmartErase)
-            appendFilterType("Smart erase", 5);
-        appendFilterType("Grayscale", 2);
-        appendFilterType("Inversion", 3);
-        appendFilterType("Emboss", 4);
-        appendFilterType("Brightness", 6);
+        if constexpr (!snow_shot::app::edition::isLite) {
+            if (config.allowSmartErase)
+                appendFilterType("Smart erase", 5);
+            appendFilterType("Grayscale", 2);
+            appendFilterType("Inversion", 3);
+            appendFilterType("Emboss", 4);
+            appendFilterType("Brightness", 6);
+    }
         result.typeSelect->setModel(typeModel);
         layout->addWidget(result.typeSelect);
     } else {

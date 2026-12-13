@@ -1,3 +1,4 @@
+#include "snow_shot/app/edition.h"
 #ifndef SNOW_SHOT_PRESENTATION_SCREENSHOTCONTROLLER_H
 #define SNOW_SHOT_PRESENTATION_SCREENSHOTCONTROLLER_H
 
@@ -29,7 +30,9 @@ class SnowShotApiClient;
 class ScreenshotExportArtifact;
 class ScreenshotPrintService;
 class ScreenshotAirDropService;
+#if SNOW_SHOT_ENABLE_RECORDING
 class ScreenRecordingController;
+#endif
 class ScreenshotExportSource;
 struct ScreenshotPinnedImageSnapshot;
 struct ScreenshotClipboardContent;
@@ -108,6 +111,7 @@ class ScreenshotController : public QObject {
     // Accepted handoffs report the editor's load result through the completion callback.
     using ImageEditingPresenter = std::function<bool(QImage, std::function<void(bool)>)>;
     void setImageEditingPresenter(ImageEditingPresenter presenter);
+#if SNOW_SHOT_ENABLE_RECORDING
     void setRecordingPermissionCheck(std::function<bool(bool, bool, bool, bool)> check);
 #ifdef Q_OS_MACOS
     void setRecordingPreviewPermissionSnapshot(
@@ -115,7 +119,9 @@ class ScreenshotController : public QObject {
 #endif
     void prepareForSessionEnd(int timeoutMs);
     void offerRecordingRecovery();
+#endif
 
+#if SNOW_SHOT_ENABLE_MCP
     [[nodiscard]] QJsonObject mcpState() const;
     using McpCompletion = std::function<void(QJsonObject, QString)>;
     void mcpCommand(const QString& method, const QJsonObject& params, McpCompletion completion);
@@ -127,10 +133,16 @@ class ScreenshotController : public QObject {
     [[nodiscard]] bool mcpSetTool(const QString& tool, QString* error);
     [[nodiscard]] bool mcpApplyAnnotations(const QByteArray& payload, QJsonObject* result,
                                            QString* error);
+#endif
     [[nodiscard]] std::shared_ptr<ScreenshotExportArtifact> mcpExportArtifact(qreal scale);
+#if SNOW_SHOT_ENABLE_MCP
     [[nodiscard]] bool mcpPinArtifact(std::shared_ptr<ScreenshotExportArtifact> artifact,
                                       std::function<void(bool)> completion);
+#endif
+#if SNOW_SHOT_ENABLE_RECORDING
     [[nodiscard]] ScreenRecordingController* automationRecordingController();
+#endif
+#if SNOW_SHOT_ENABLE_MCP
     [[nodiscard]] ScreenshotQrRecognitionPort* mcpQrRecognition();
     void mcpPinnedImage(const QString& id, std::function<void(QImage, QString)> completion);
     [[nodiscard]] bool mcpPinContent(ScreenshotClipboardContent content,
@@ -139,6 +151,7 @@ class ScreenshotController : public QObject {
                                       std::function<void(bool)> completion);
     [[nodiscard]] bool mcpPresentDocument(ScreenshotHistoryEntry entry,
                                           std::function<void(bool)> completion);
+#endif
 
   public slots:
     void prewarmResources();
@@ -155,14 +168,17 @@ class ScreenshotController : public QObject {
     void captureAndRecognizeText();
     void captureAndTranslateText();
     void captureAndCopySelection();
+#if SNOW_SHOT_ENABLE_RECORDING
     void captureAndStartScreenRecording();
     void startOrStopScreenRecordingAndCopy();
     void openScreenRecordingFolder();
+#endif
     void editHistoryRecord(const QString& recordId);
     void pinDirectCapture(const QImage& image, const QRect& logicalBounds);
     void pinHistoryRecord(const QString& recordId);
     void pinClipboardContentToScreen();
     void pinSelectedFilesToScreen();
+#if SNOW_SHOT_ENABLE_MCP
     // MCP uses the same controller actions as the toolbar. These narrow
     // adapters preserve the controller's GUI-thread affinity.
     void mcpCancelCapture();
@@ -170,6 +186,7 @@ class ScreenshotController : public QObject {
     void mcpPinSelectionToScreen();
     void mcpUndoCanvasEdit();
     void mcpRedoCanvasEdit();
+#endif
 
   signals:
     void imageStitchingRequested(const QVector<ScreenshotPinnedImageSnapshot>& snapshots);
@@ -177,7 +194,9 @@ class ScreenshotController : public QObject {
     void imageEditingSourceRequested(const ScreenshotExportSource& source);
     void imageCompressionRequested(const ScreenshotPinnedImageSnapshot& snapshot);
     void pinnedImageEditingRequested(const QString& recordId);
+#if SNOW_SHOT_ENABLE_RECORDING
     void recordingExportNotificationRequested(const QString& path);
+#endif
     void exportTaskFailed(const QString& message);
     void captureActivityChanged(const QString& source, bool active);
     void selectedFilePinFailed(const QString& message);
@@ -187,9 +206,11 @@ class ScreenshotController : public QObject {
     void captureAvailabilityChanged(bool available);
     void globalMouseSampleRequested(quint64 gestureId, bool includeTerminal);
     void globalMouseCaptureEnded(quint64 gestureId);
+#if SNOW_SHOT_ENABLE_MCP
     void mcpCapturePresented();
     void mcpCaptureTerminated();
     void mcpCanvasChanged();
+#endif
 
   private:
     friend class ScreenshotControllerTestAccess;

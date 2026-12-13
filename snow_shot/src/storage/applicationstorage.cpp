@@ -340,7 +340,7 @@ StorageResult ApplicationStorage::initialize(const StorageInitializationOptions&
     }
 
     CaptureHistoryRepositoryOptions historyOptions;
-    historyOptions.writeAvailable = m_status.writeAvailable;
+    historyOptions.writeAvailable = app::edition::history && m_status.writeAvailable;
     historyOptions.policy = captureHistoryPolicyFromConfiguration(*m_configuration);
     historyOptions.callbacks.recordsChanged = [this]() {
         QMetaObject::invokeMethod(
@@ -375,7 +375,7 @@ StorageResult ApplicationStorage::initialize(const StorageInitializationOptions&
     };
     m_captureHistory = makeCaptureHistoryRepository(effectiveDirectory, std::move(historyOptions));
     m_pinnedWindows = std::make_unique<PinnedWindowRepository>(
-        effectiveDirectory, m_status.writeAvailable, options.debounceMilliseconds);
+        app::edition::history ? effectiveDirectory : QString{}, m_status.writeAvailable, options.debounceMilliseconds);
     m_pinnedWindows->setChangedCallback([this]() {
         if (m_pinnedChangeQueued.exchange(true))
             return;
@@ -398,34 +398,36 @@ StorageResult ApplicationStorage::initialize(const StorageInitializationOptions&
             }),
             Qt::QueuedConnection);
     });
-    static_cast<void>(m_pinnedWindows->setPolicy(pinnedWindowPolicy(), false));
-    m_pinnedWindows->setCompressionLevel(
-        m_configuration->value(QStringLiteral("pinned_history/compression_level")).toString());
-    m_retentionCleanupTimer = std::make_unique<QTimer>(this);
-    m_retentionCleanupTimer->setInterval(60000);
-    connect(m_retentionCleanupTimer.get(), &QTimer::timeout, this, [this] {
-        requestPinnedWindowRetentionCleanup(false);
-        if (m_captureHistory && !directoryChangeBlocksWork())
-            m_captureHistory->requestExpiryCleanup();
-    });
-    m_retentionCleanupTimer->start();
-    connect(
-        m_configuration.get(), &ConfigurationStore::valueChanged, this,
-        [this](const QString& key, const QJsonValue&) {
-            if (key.startsWith(QStringLiteral("pinned_history/")) && m_pinnedWindows) {
-                if (key == QStringLiteral("pinned_history/compression_level")) {
-                    m_pinnedWindows->setCompressionLevel(
-                        m_configuration->value(QStringLiteral("pinned_history/compression_level"))
-                            .toString());
-                    return;
-                }
-                const auto requestedPolicy = pinnedWindowPolicy();
-                if (m_pinnedWindows->policy() != requestedPolicy) {
-                    static_cast<void>(m_pinnedWindows->setPolicy(requestedPolicy, false));
-                    requestPinnedWindowRetentionCleanup();
-                }
-            }
+    if constexpr (app::edition::history) {
+        static_cast<void>(m_pinnedWindows->setPolicy(pinnedWindowPolicy(), false));
+        m_pinnedWindows->setCompressionLevel(
+            m_configuration->value(QStringLiteral("pinned_history/compression_level")).toString());
+        m_retentionCleanupTimer = std::make_unique<QTimer>(this);
+        m_retentionCleanupTimer->setInterval(60000);
+        connect(m_retentionCleanupTimer.get(), &QTimer::timeout, this, [this] {
+            requestPinnedWindowRetentionCleanup(false);
+            if (m_captureHistory && !directoryChangeBlocksWork())
+                m_captureHistory->requestExpiryCleanup();
         });
+        m_retentionCleanupTimer->start();
+        connect(
+            m_configuration.get(), &ConfigurationStore::valueChanged, this,
+            [this](const QString& key, const QJsonValue&) {
+                if (key.startsWith(QStringLiteral("pinned_history/")) && m_pinnedWindows) {
+                    if (key == QStringLiteral("pinned_history/compression_level")) {
+                        m_pinnedWindows->setCompressionLevel(
+                            m_configuration->value(QStringLiteral("pinned_history/compression_level"))
+                                .toString());
+                        return;
+                    }
+                    const auto requestedPolicy = pinnedWindowPolicy();
+                    if (m_pinnedWindows->policy() != requestedPolicy) {
+                        static_cast<void>(m_pinnedWindows->setPolicy(requestedPolicy, false));
+                        requestPinnedWindowRetentionCleanup();
+                    }
+                }
+            });
+    }
     m_status.historyUsage = m_captureHistory->usage();
     m_status.lastHistoryError = m_captureHistory->lastError();
 
@@ -539,7 +541,7 @@ StorageCheckpointResult ApplicationStorage::checkpoint() {
         updateHistoryError(checkpoint.historyError);
         updateHistoryUsage(m_captureHistory->usage());
     }
-    if (m_pinnedWindows != nullptr) {
+    if (app::edition::history && m_pinnedWindows != nullptr) {
         checkpoint.pinnedWindows = m_pinnedWindows->flush();
         const auto error = checkpoint.pinnedWindows.success ? m_pinnedWindows->lastError()
                                                             : checkpoint.pinnedWindows.error;
@@ -608,7 +610,7 @@ void ApplicationStorage::drainRuntimeWork() {
         static_cast<void>(m_configuration->flushNow());
         m_status.lastConfigurationError = m_configuration->lastError();
     }
-    if (m_pinnedWindows != nullptr) {
+    if (app::edition::history && m_pinnedWindows != nullptr) {
         static_cast<void>(m_pinnedWindows->flush());
     }
     if (m_usageTracker != nullptr) {
@@ -679,7 +681,7 @@ bool ApplicationStorage::requestCaptureHistoryPolicy(const CaptureHistoryPolicy&
 
 std::shared_future<StorageResult>
 ApplicationStorage::requestCaptureHistoryPolicyAsync(const CaptureHistoryPolicy& policy) {
-    if (directoryChangeBlocksWork() || !m_initialized || m_configuration == nullptr ||
+    if (!app::edition::history || directoryChangeBlocksWork() || !m_initialized || m_configuration == nullptr ||
         m_captureHistory == nullptr || !policy.isValid()) {
         updateHistoryError(QStringLiteral("The capture-history policy is invalid"));
         return readyFuture(
@@ -734,6 +736,8 @@ PinnedWindowPolicy ApplicationStorage::pinnedWindowPolicy() const {
 }
 
 bool ApplicationStorage::requestPinnedWindowPolicy(const PinnedWindowPolicy& policy) {
+    if constexpr (!app::edition::history)
+        return false;
     if (directoryChangeBlocksWork() || !m_initialized || !m_status.writeAvailable ||
         !policy.isValid())
         return false;
@@ -764,6 +768,8 @@ bool ApplicationStorage::requestPinnedWindowClear() {
 }
 
 void ApplicationStorage::requestPinnedWindowRetentionCleanup(bool restartsQuiet) {
+    if constexpr (!app::edition::history)
+        return;
     if (directoryChangeBlocksWork() || !m_initialized || !m_pinnedWindows)
         return;
     // Preserve requests that arrive during a sweep, including late source commits.
@@ -1062,7 +1068,7 @@ StorageResult ApplicationStorage::requestDirectoryChange(const QString& director
             if (m_usageTracker)
                 m_usageTracker->drain();
             auto flush = m_configuration->flushNow();
-            if (flush.success)
+            if (app::edition::history && flush.success)
                 flush = m_pinnedWindows->flush();
             if (!flush.success)
                 return StorageDirectoryChangeResult{false, flush.error, {}};
@@ -1116,6 +1122,8 @@ StorageResult ApplicationStorage::requestDirectoryChange(const QString& director
                                           Qt::QueuedConnection);
             };
             options.prepare = [&](const QString& root) {
+                if constexpr (!app::edition::history)
+                    return StorageResult::ok();
                 prepared = std::make_unique<PinnedWindowRepository>(root, true, 60000);
                 if (!prepared->lastError().isEmpty())
                     return StorageResult::failure(prepared->lastError());
@@ -1133,17 +1141,20 @@ StorageResult ApplicationStorage::requestDirectoryChange(const QString& director
                 return prepared->flush();
             };
             options.activate = [&](const QString& root) {
-                const auto history = m_captureHistory->relocate(root);
-                if (!history.success)
-                    return history;
-                m_pinnedWindows->exchangeStorage(*prepared);
-                exchanged = true;
+                if constexpr (app::edition::history) {
+                    const auto history = m_captureHistory->relocate(root);
+                    if (!history.success)
+                        return history;
+                    m_pinnedWindows->exchangeStorage(*prepared);
+                    exchanged = true;
+                }
                 m_configuration->relocate(root);
                 return StorageResult::ok();
             };
             options.rollback = [&] {
                 m_configuration->relocate(before.effectiveDirectory);
-                static_cast<void>(m_captureHistory->relocate(before.effectiveDirectory));
+                if constexpr (app::edition::history)
+                    static_cast<void>(m_captureHistory->relocate(before.effectiveDirectory));
                 if (exchanged) {
                     m_pinnedWindows->exchangeStorage(*prepared);
                     exchanged = false;

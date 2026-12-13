@@ -85,7 +85,7 @@ function(snow_shot_add_translations target)
 
     # Test targets consume the complete catalogs but must never extract their
     # partial source lists back into application translations.
-    if(NOT target STREQUAL "snow_shot")
+    if(NOT target STREQUAL "snow_shot" AND NOT target STREQUAL "snow_shot_lite")
         return()
     endif()
 
@@ -94,8 +94,17 @@ function(snow_shot_add_translations target)
             --catalog-dir "${_snow_shot_catalog_dir}" --output-dir "${_snow_shot_update_dir}"
         VERBATIM
     )
-    qt_add_lupdate(
-        SOURCE_TARGETS
+    if(target STREQUAL "snow_shot_lite")
+        # The catalogs are shared. Scan full application sources, including features
+        # whose targets are absent from a Lite-only build.
+        file(GLOB_RECURSE _app_sources "src/*.cpp" "src/*.h" "src/*.mm" "include/*.h")
+        add_library(snow_shot_catalog_sources OBJECT EXCLUDE_FROM_ALL ${_app_sources})
+        set_target_properties(snow_shot_catalog_sources PROPERTIES
+            AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+        target_include_directories(snow_shot_catalog_sources PRIVATE include src)
+        set(_translation_targets snow_draw_engine_qt_canvas snow_shot_catalog_sources)
+    else()
+        set(_translation_targets
             snow_draw_engine_qt_canvas
             snow_shot_canvas_status_readout
             snow_shot_login_item
@@ -120,7 +129,10 @@ function(snow_shot_add_translations target)
             snow_shot_print
             snow_shot_airdrop
             snow_shot_diagnostics
-            snow_shot_updates
+            snow_shot_updates)
+    endif()
+    qt_add_lupdate(
+        SOURCE_TARGETS ${_translation_targets}
         # Include companion-preview sources defined after this translation target.
         # Preserve macOS-only messages when extracting on Windows as well.
         SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/include/snow_shot/presentation/recordinginputs.h"

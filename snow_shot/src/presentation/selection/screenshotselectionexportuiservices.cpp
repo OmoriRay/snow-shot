@@ -1,3 +1,4 @@
+#include "snow_shot/app/edition.h"
 #include "snow_shot/presentation/pinnedwindowselectioncontroller.h"
 #include "snow_shot/platform/applicationqos.h"
 #include "../pinned/pinnedwindowplatform.h"
@@ -59,7 +60,7 @@ void applyPersistence(ScreenshotPinnedWindow::Config* config, const QString& id 
         return;
     }
     auto& storage = snow_shot::storage::ApplicationStorage::instance();
-    if (!storage.isInitialized()) {
+    if (!snow_shot::app::edition::history || !storage.isInitialized()) {
         return;
     }
     config->persistenceId = id.isEmpty() ? QUuid::createUuid().toString(QUuid::WithoutBraces) : id;
@@ -1045,7 +1046,7 @@ bool ScreenshotSelectionExportUiServices::presentDecodedContentOnScreen(
 QString ScreenshotSelectionExportUiServices::reservePendingImagePin(
     const snow_shot::storage::PinnedSourceIdentity& sourceIdentity) {
     auto& storage = snow_shot::storage::ApplicationStorage::instance();
-    if (!storage.isInitialized())
+    if (!snow_shot::app::edition::history || !storage.isInitialized())
         return {};
     const QString groupId =
         m_groupManager ? m_groupManager->activeGroupId() : QStringLiteral("default");
@@ -1304,17 +1305,19 @@ bool ScreenshotSelectionExportUiServices::presentLiveWindow(
     config.groupId = m_groupManager ? m_groupManager->activeGroupId() : QStringLiteral("default");
     config.creationSource = snow_shot::storage::PinnedWindowCreationSource::Screenshot;
     config.recognitionProvider = m_recognitionProvider;
-    config.persistenceId = QUuid::createUuid().toString(QUuid::WithoutBraces);
-    // Supply ordinary callbacks for conversion, without reserving a recoverable live record.
-    applyPersistence(&config, config.persistenceId);
-    config.persistenceWriter = [](const snow_shot::storage::PinnedWindowRecord& record) {
-        auto& storage = snow_shot::storage::ApplicationStorage::instance();
-        if (storage.isInitialized()) {
-            auto& repository = storage.pinnedWindows();
-            static_cast<void>(repository.summary(record.id) ? repository.updateState(record)
-                                                            : repository.upsert(record));
-        }
-    };
+    if constexpr (snow_shot::app::edition::history) {
+        config.persistenceId = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        // Supply ordinary callbacks for conversion, without reserving a recoverable live record.
+        applyPersistence(&config, config.persistenceId);
+        config.persistenceWriter = [](const snow_shot::storage::PinnedWindowRecord& record) {
+            auto& storage = snow_shot::storage::ApplicationStorage::instance();
+            if (storage.isInitialized()) {
+                auto& repository = storage.pinnedWindows();
+                static_cast<void>(repository.summary(record.id) ? repository.updateState(record)
+                                                                : repository.upsert(record));
+            }
+        };
+    }
     configureVisibility(&config);
     return presentPinnedWindowAndSynchronize(m_windowPool.get(), window, config,
                                              m_showMainWindowRequested, m_imageSplittingRequested,

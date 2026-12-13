@@ -3,6 +3,7 @@
 
 #include <numbers>
 
+#include "snow_shot/app/edition.h"
 #include "snow_shot/presentation/screenshotcapturestate.h"
 #include "snow_shot/presentation/screenshotdisplaysession.h"
 #include "snow_shot/presentation/screenshotgeometry.h"
@@ -827,6 +828,13 @@ ScreenshotOverlayInputHandler::handleRightClick(ScreenshotOverlayWindow* overlay
     if (m_canvasColorSamplingArmed) {
         cancelCanvasColorSampling();
         return ScreenshotOverlayRightClickResult::Handled;
+    }
+    if constexpr (snow_shot::app::edition::isLite) {
+        if (customRegionInputActive() &&
+            m_context.selection.regionType() != ScreenshotRegionType::Freehand &&
+            finishRegionDraft()) {
+            return ScreenshotOverlayRightClickResult::Handled;
+        }
     }
     if (cancelRegionOperation()) {
         return ScreenshotOverlayRightClickResult::Handled;

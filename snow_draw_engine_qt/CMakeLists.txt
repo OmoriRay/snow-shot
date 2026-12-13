@@ -63,6 +63,11 @@ add_library(snow_canvas_image STATIC
 target_include_directories(snow_canvas_image PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
 target_link_libraries(snow_canvas_image PUBLIC Qt6::Gui $<BUILD_INTERFACE:snow_pixel_buffer>)
 
+if(SNOW_APPS_BUILD_SNOW_SHOT_LITE)
+    # The Lite Qt runtime cannot link the static-CRT OpenCV overlay.
+    list(REMOVE_ITEM SNOW_CANVAS_QT_SOURCES src/rendering/snow_canvas_smart_erase_algorithm.cpp)
+endif()
+
 qt_add_library(snow_draw_engine_qt_canvas STATIC
     ${SNOW_CANVAS_QT_SOURCES}
     src/icons/draw_engine_icons.cpp
@@ -89,12 +94,15 @@ target_link_libraries(snow_draw_engine_qt_canvas
     PRIVATE
         snow_canvas_image
         Qt6::Svg
-        opencv_core
-        opencv_imgproc
         adqt::icons
         adqt::theme
         snow_draw_engine_c
 )
+if(SNOW_APPS_BUILD_SNOW_SHOT_LITE)
+    target_compile_definitions(snow_draw_engine_qt_canvas PRIVATE SNOW_SHOT_EDITION_LITE=1)
+else()
+    target_link_libraries(snow_draw_engine_qt_canvas PRIVATE opencv_core opencv_imgproc)
+endif()
 if(WIN32)
     target_link_libraries(snow_draw_engine_qt_canvas PRIVATE
         advapi32

@@ -1,5 +1,9 @@
 if(NOT TARGET snow_selected_text_c)
-    if(TARGET snow_shot_rust_ffi_bundle)
+    if(SNOW_APPS_BUILD_SNOW_SHOT_LITE)
+        # Lite already contains both capabilities in its only Rust archive.
+        add_library(snow_selected_text_c INTERFACE)
+        target_link_libraries(snow_selected_text_c INTERFACE snow_shot_rust_ffi_selector)
+    elseif(TARGET snow_shot_rust_ffi_bundle)
         # Fat LTO can internalize runtime functions in one archive while another
         # archive still needs the original std object. Compile Full's Rust code
         # together so Rust resolves its runtime once. Separate Cargo outputs

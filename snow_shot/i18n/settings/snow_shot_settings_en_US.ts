@@ -1894,6 +1894,10 @@
             <translation>Allow resizing the selection from its borders while non-move tools are active</translation>
         </message>
         <message>
+            <source>Allow undo and redo in pinned images</source>
+            <translation>Allow undo and redo in pinned images</translation>
+        </message>
+        <message>
             <source>Always</source>
             <translation>Always</translation>
         </message>
@@ -2068,6 +2072,10 @@
         <message>
             <source>Auto-recognize QR code</source>
             <translation>Auto-recognize QR code</translation>
+        </message>
+        <message>
+            <source>Auto-recognize text after selection</source>
+            <translation>Auto-recognize text after selection</translation>
         </message>
         <message>
             <source>Auto-save</source>
@@ -2314,6 +2322,10 @@
             <translation>Child elements</translation>
         </message>
         <message>
+            <source>Choose a translation service</source>
+            <translation>Choose a translation service</translation>
+        </message>
+        <message>
             <source>Choose actions that use their usual screenshot workflow</source>
             <translation>Choose actions that use their usual screenshot workflow</translation>
         </message>
@@ -2384,6 +2396,10 @@
         <message>
             <source>Choose the compression effort used for image output and history results</source>
             <translation>Choose the compression effort used for image output and history results</translation>
+        </message>
+        <message>
+            <source>Choose the compression level for saved images</source>
+            <translation>Choose the compression level for saved images</translation>
         </message>
         <message>
             <source>Choose the default font for newly pinned text</source>
@@ -3328,6 +3344,10 @@
         <message>
             <source>General</source>
             <translation>General</translation>
+        </message>
+        <message>
+            <source>General &amp; Auto-start</source>
+            <translation>General &amp; Auto-start</translation>
         </message>
         <message>
             <source>General system integration settings</source>
@@ -4358,6 +4378,10 @@
             <translation>Quick selection modification</translation>
         </message>
         <message>
+            <source>Quit</source>
+            <translation>Quit</translation>
+        </message>
+        <message>
             <source>Rapidly drag a pinned window back and forth to show hidden pinned windows in the current group, or hide the other pinned windows when none are hidden</source>
             <translation>Rapidly drag a pinned window back and forth to show hidden pinned windows in the current group, or hide the other pinned windows when none are hidden</translation>
         </message>
@@ -4802,6 +4826,10 @@
             <translation>Screenshot</translation>
         </message>
         <message>
+            <source>Screenshot &amp; Save</source>
+            <translation>Screenshot &amp; Save</translation>
+        </message>
+        <message>
             <source>Screenshot API</source>
             <translation>Screenshot API</translation>
         </message>
@@ -4868,6 +4896,10 @@
         <message>
             <source>Screenshots</source>
             <translation>Screenshots</translation>
+        </message>
+        <message>
+            <source>Scrolling Capture</source>
+            <translation>Scrolling Capture</translation>
         </message>
         <message>
             <source>Scrolling screenshot</source>
@@ -5134,6 +5166,10 @@
             <translation>Shortcut keys for screenshot tools and cursor movement</translation>
         </message>
         <message>
+            <source>Shortcuts</source>
+            <translation>Shortcuts</translation>
+        </message>
+        <message>
             <source>Show a button in the text recognition toolbar that sends recognized text to the translation page</source>
             <translation>Show a button in the text recognition toolbar that sends recognized text to the translation page</translation>
         </message>
@@ -5176,6 +5212,10 @@
         <message>
             <source>Show original image preview</source>
             <translation>Show original image preview</translation>
+        </message>
+        <message>
+            <source>Show recognized text without copying it or closing the screenshot</source>
+            <translation>Show recognized text without copying it or closing the screenshot</translation>
         </message>
         <message>
             <source>Show recording status prompts</source>
@@ -5504,6 +5544,10 @@
         <message>
             <source>Text</source>
             <translation>Text</translation>
+        </message>
+        <message>
+            <source>Text Recognition (OCR)</source>
+            <translation>Text Recognition (OCR)</translation>
         </message>
         <message>
             <source>Text background</source>

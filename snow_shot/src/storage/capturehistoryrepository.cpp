@@ -1,3 +1,4 @@
+#include "snow_shot/app/edition.h"
 #include "snow_shot/runtime/runtimeactivitytracker.h"
 #include "snow_shot/platform/applicationqos.h"
 #include "snow_shot/storage/capturehistoryrepository.h"
@@ -619,6 +620,8 @@ class CaptureHistoryRepositoryImpl final : public CaptureHistoryRepository {
             m_policy = {};
         if (!m_options.clock)
             m_options.clock = []() { return QDateTime::currentDateTimeUtc(); };
+        if constexpr (!app::edition::history)
+            return;
         loadIndex();
         if (m_indexHealthy)
             requestExpiryCleanup();

@@ -46,6 +46,44 @@
       }
     },
     {
+      "name": "snow-shot-lite-msvc-base",
+      "hidden": true,
+      "inherits": "windows-msvc-base",
+      "cacheVariables": {
+        "VCPKG_INSTALLED_DIR": "${sourceDir}/.tools/vcpkg/installed/lite/dynamic",
+        "VCPKG_MANIFEST_FEATURES": "snow-shot-lite",
+        "VCPKG_OVERLAY_PORTS": "${sourceDir}/cmake/vcpkg-overlay-ports/minizip-ng;${sourceDir}/cmake/vcpkg-overlay-ports/opencv4;${sourceDir}/cmake/vcpkg-overlay-ports/zlib",
+        "SNOW_IMAGE_PROFILE": "lite",
+        "SNOW_APPS_BUILD_SNOW_SHOT_LITE": "ON",
+        "SNOW_APPS_BUILD_SNOW_SHOT": "OFF",
+        "SNOW_APPS_BUILD_SNOW_SHOT_MINI": "OFF",
+        "SNOW_SHOT_ENABLE_MCP": "OFF",
+        "SNOW_SHOT_USE_PREBUILT_OCR_RUNTIME": "ON",
+        "SNOW_APPS_BUILD_TESTS": "OFF",
+        "SNOW_APPS_BUILD_BENCHMARKS": "OFF",
+        "SNOW_APPS_BUILD_DRAW_ENGINE_DEMO": "OFF"
+      }
+    },
+    {
+      "name": "snow-shot-lite-msvc-debug",
+      "displayName": "Snow Shot Lite MSVC Debug",
+      "inherits": "snow-shot-lite-msvc-base",
+      "cacheVariables": {
+        "CMAKE_CONFIGURATION_TYPES": "Debug",
+        "SNOW_APPS_API_BASE_URL": "http://localhost:5101"
+      }
+    },
+    {
+      "name": "snow-shot-lite-msvc-release",
+      "displayName": "Snow Shot Lite MSVC Release",
+      "inherits": "snow-shot-lite-msvc-base",
+      "cacheVariables": {
+        "CMAKE_CONFIGURATION_TYPES": "Release",
+        "SNOW_APPS_ENABLE_RELEASE_SIZE_OPTIMIZATION": "ON",
+        "SNOW_APPS_API_BASE_URL": "https://snowshot.top"
+      }
+    },
+    {
       "name": "windows-msvc-debug",
       "displayName": "Windows MSVC Debug",
       "inherits": "windows-msvc-base",
@@ -455,6 +493,18 @@
     }
   ],
   "buildPresets": [
+    {
+      "name": "build-snow-shot-lite-msvc-debug",
+      "configurePreset": "snow-shot-lite-msvc-debug",
+      "configuration": "Debug",
+      "targets": ["snow_shot_lite"]
+    },
+    {
+      "name": "build-snow-shot-lite-msvc-release",
+      "configurePreset": "snow-shot-lite-msvc-release",
+      "configuration": "Release",
+      "targets": ["snow_shot_lite"]
+    },
     {
       "name": "build-windows-msvc-debug",
       "configurePreset": "windows-msvc-debug",

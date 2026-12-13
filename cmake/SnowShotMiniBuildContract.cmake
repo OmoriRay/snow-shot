@@ -11,7 +11,7 @@ set(SNOW_SHOT_MINI_EXCLUDED_SOURCE_NAMES
     translationservice translationlanguages translationlanguagedetector snowshotapiclient
     texttranslationsettingswidget customaimodelssettingswidget
     screenshottranslationsettingsdialog
-    screenshotqrcontroller screenshotqrrecognitionservice
+    screenshotqrcontroller screenshotqrrecognitionservice qrdecoder
     screenshotimageconversioncontroller screenshotimageconversionview
     screenshottabledocument screenshottableeditor screenshotrecognitionfileexport
     screenshotlatexrenderer screenshotclipboardformularenderer)

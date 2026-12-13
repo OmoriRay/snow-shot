@@ -1,6 +1,9 @@
 #include "snow_shot/presentation/floatingtoolbarcontroller.h"
 
+#include "snow_shot/app/edition.h"
+#if !SNOW_SHOT_EDITION_LITE
 #include "snow_shot/presentation/collagedocument.h"
+#endif
 #include "snow_shot/presentation/floatingtoolbarplacement.h"
 #include "snow_shot/presentation/components/icons/iconrenderutils.h"
 #include "snow_shot/presentation/components/icons/snowshoticons.h"
@@ -141,6 +144,7 @@ class SnowflakeButton final : public QAbstractButton {
 };
 
 std::optional<FloatingToolbarImageAction> imageDropAction() {
+#if !SNOW_SHOT_EDITION_LITE
     const auto value = storage::FloatingToolbarSettings().dropBehavior();
     if (value == QStringLiteral("image_stitching"))
         return FloatingToolbarImageAction::Stitch;
@@ -148,6 +152,7 @@ std::optional<FloatingToolbarImageAction> imageDropAction() {
         return FloatingToolbarImageAction::Split;
     if (value == QStringLiteral("image_editing"))
         return FloatingToolbarImageAction::Edit;
+#endif
     return std::nullopt;
 }
 
@@ -231,10 +236,12 @@ class DropSurface final : public QWidget {
         event->ignore();
         if (!event->possibleActions().testFlag(Qt::CopyAction))
             return;
+#if !SNOW_SHOT_EDITION_LITE
         if (const auto action = imageDropAction()) {
             dropImage(event, *action);
             return;
         }
+#endif
         if (!dropped || !acceptsScreenshotDrop(event->mimeData()))
             return;
         const auto paths = screenshotDropFilePaths(event->mimeData());
@@ -257,6 +264,7 @@ class DropSurface final : public QWidget {
         event->accept();
     }
 
+#if !SNOW_SHOT_EDITION_LITE
     void dropImage(QDropEvent* event, FloatingToolbarImageAction action) {
         if (!imageDropped)
             return;
@@ -280,6 +288,7 @@ class DropSurface final : public QWidget {
         acceptCopy(event);
         imageDropped(action, std::move(*snapshot), {}, std::move(reservation));
     }
+#endif
 
     void updateDropReady(QDropEvent* event) {
         const auto* mime = event->mimeData();
@@ -475,10 +484,12 @@ class FloatingToolbarController::Impl {
         result->dropped = [this](auto snapshot, auto paths) {
             emit q.contentDropped(std::move(snapshot), std::move(paths));
         };
+#if !SNOW_SHOT_EDITION_LITE
         result->imageDropped = [this](auto action, auto snapshot, auto paths, auto reservation) {
             emit q.imageContentDropped(action, std::move(snapshot), std::move(paths),
                                        std::move(reservation));
         };
+#endif
         return result;
     }
     SnowflakeButton* snowflake(QWidget* parent) {
